@@ -79,8 +79,9 @@
   input[type=text]:focus,input[type=number]:focus,select:focus,textarea:focus{border-color:var(--wheat-d);background:var(--panel2)}
   select{cursor:pointer;padding-right:26px}
   #q{width:260px}
-  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--panel)}
-  .seg button{appearance:none;border:0;background:none;color:var(--muted);padding:8px 13px;font-size:12.5px;cursor:pointer;font-family:inherit}
+  .seg{display:flex;border:1px solid var(--line);border-radius:9px;overflow-x:auto;overflow-y:hidden;background:var(--panel);min-width:0;scrollbar-width:none}
+  .seg::-webkit-scrollbar{display:none}
+  .seg button{appearance:none;border:0;background:none;color:var(--muted);padding:8px 13px;font-size:12.5px;cursor:pointer;font-family:inherit;white-space:nowrap;flex:0 0 auto}
   .seg button.on{background:var(--panel3);color:var(--wheat)}
   .seg button+button{border-left:1px solid var(--line)}
   .spacer{flex:1}
@@ -99,6 +100,9 @@
   .card.cat-招牌::before{background:linear-gradient(180deg,var(--purple),transparent)}
   .card.cat-宴客::before{background:linear-gradient(180deg,var(--gold),transparent)}
   .card.cat-秘制::before{background:linear-gradient(180deg,var(--green),transparent)}
+  .card.cat-自由::before{background:linear-gradient(180deg,#7fb2c9,transparent)}
+  .card.cat-奇迹::before{background:linear-gradient(180deg,var(--gold),#7fb2c9)}
+  .card.cat-神秘::before{background:linear-gradient(180deg,#c98bb8,transparent)}
   .card-top{display:flex;align-items:center;gap:8px;margin-bottom:5px}
   .rid{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim);letter-spacing:.04em}
   .tagtool{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:20px;border:1px solid var(--line2);color:var(--muted);background:rgba(255,255,255,.02)}
@@ -201,6 +205,9 @@
   .pitem.cat-招牌 .nm{color:#e6dcf6}
   .pitem.cat-宴客 .nm{color:#f3e3b8}
   .pitem.cat-秘制 .nm{color:#d8ecc9}
+  .pitem.cat-自由 .nm{color:#cfe3ea}
+  .pitem.cat-奇迹 .nm{color:#f6e6b6}
+  .pitem.cat-神秘 .nm{color:#e6c2d8}
   .pitem .plus{color:var(--wheat-d);font-size:16px;line-height:1;opacity:0;transition:opacity .12s}
   .pitem:hover .plus{opacity:1}
   #sum-list{max-height:min(46vh,430px);overflow:auto}
@@ -295,6 +302,7 @@
     .cx-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
     .cp-top .big{font-size:18px}
     nav button{padding:10px 11px;font-size:13px}
+    .seg button{padding:8px 7px;font-size:12px}
     nav button .num{display:none}
   }
 </style>
@@ -332,13 +340,17 @@
         <button data-cat="简单">简单</button>
         <button data-cat="招牌">招牌</button>
         <button data-cat="宴客">宴客</button>
+        <button data-cat="自由">自由</button>
         <button data-cat="秘制">秘制</button>
+        <button data-cat="奇迹">奇迹</button>
+        <button data-cat="神秘">神秘</button>
       </div>
       <select id="f-tool">
         <option value="全部">全部厨具</option>
         <option value="煮锅">煮锅</option>
         <option value="烤箱">烤箱</option>
         <option value="榨汁机">榨汁机</option>
+        <option value="不限">不限（特殊）</option>
       </select>
       <select id="f-q">
         <option value="全部">全部品质</option>
@@ -472,7 +484,7 @@
   <!-- ============ 数据管理 ============ -->
   <section class="view" id="view-data">
     <div class="note" id="store-note">
-      <b>数据口径：</b>以「万象收藏」编号体系为准（简单菜 46 · 招牌菜 33 · 宴客菜 14 · 秘制菜 16）。配方中的「任意类」「颜色标签」与「紫色/金色」品质要求均按原表保留。标 <span class="dot mid"></span> 的条目在来源间存在分歧，建议游戏内二次确认后在这里改掉。
+      <b>数据口径：</b>全量 165 道（简单 44 · 招牌 43 · 宴客 32 · 自由烹饪 9 · 秘制 25 · 奇迹盛宴 8 · 神秘料理 4），配方、每格品质、成品品质、售价与增益词条以 MaaPetit 数据源为准；编号 001-113 沿用万象收藏，其余按分类前缀续编（J/Z/Y/F/Q/S/M）。标 <span class="dot mid"></span> 的条目与旧版记录有差异，建议游戏内二次确认后在这里改掉。
     </div>
     <div class="cards3">
       <div class="pcard">
@@ -689,15 +701,17 @@ function chipHtml(slot){
     (q ? '<span class="x">' + q + '</span>' : '') + '</span>';
 }
 function recipeCard(r){
-  const qs = (r.slots||[]).map(chipHtml).join('');
+  let qs = (r.slots||[]).map(chipHtml).join('');
+  if (!qs) qs = '<span class="chip c">' + (r.cat === '奇迹' ? '无固定配方' : r.cat === '神秘' ? '无固定搭配' : '无固定配方') + '</span>';
   const alias = (r.alias && r.alias.length) ? '又叫 ' + r.alias.join(' / ') : '';
   return '<article class="card cat-' + r.cat + '" data-id="' + r.id + '">' +
     '<div class="card-top"><span class="rid">' + esc(r.id) + '</span>' +
+      (r.dq ? '<span class="qmark" data-q="' + r.dq + '">' + r.dq + '</span>' : '') +
       '<span class="tagtool" data-t="' + r.tool + '">' + esc(r.tool) + '</span></div>' +
     '<h3>' + esc(r.name) + '</h3>' +
     '<div class="alias">' + esc(alias) + '</div>' +
     '<div class="chips">' + qs + '</div>' +
-    '<div class="card-foot"><span>' + r.cat + '菜</span>' +
+    '<div class="card-foot"><span>' + CAT_NAME[r.cat] + '</span>' +
       '<span style="color:var(--dim)">·</span><span>体力 ' + (r.stamina || '—') + '</span>' +
       '<span class="cxdot' + (isOpen(r.id) ? ' done' : '') + '" style="margin-left:auto">' + (isOpen(r.id) ? '✓ 已开' : '未开') + '</span>' +
       (r.conf === 'mid' ? '<span style="color:var(--wheat);font-size:11px"><i class="dot mid"></i> 待核对</span>' : '') +
@@ -753,7 +767,9 @@ function showRecipe(id){
   const r = DB.recipes.find(x => x.id === id); if (!r) return;
   const rows = (r.slots||[]).map(s => {
     const cands = slotIds(s).map(i => MAT[i] ? MAT[i].name : i);
-    const op = s.req.type === 'item' ? '固定' : (cands.length ? cands.slice(0, 8).join(' / ') + (cands.length > 8 ? ' 等 ' + cands.length + ' 种' : '') : '任意');
+    const op = s.cooked ? '任意做好的菜（成品）'
+      : s.req.type === 'item' ? '固定'
+      : (cands.length ? cands.slice(0, 8).join(' / ') + (cands.length > 8 ? ' 等 ' + cands.length + ' 种' : '') : '任意');
     return '<div class="sl"><span class="nm">' + esc(slotLabel(s)) +
       (s.q ? ' <span class="qmark" data-q="' + s.q + '">' + s.q + '</span>' : '') +
       ' <span class="mono" style="color:var(--dim)">×' + s.qty + '</span></span>' +
@@ -761,18 +777,23 @@ function showRecipe(id){
   }).join('');
   openModal(
     '<div class="modal-h"><div><h2>' + esc(r.name) + '</h2>' +
-      '<div class="meta">' + esc(r.id) + ' · ' + r.cat + '菜 · ' + esc(r.tool) + ' · 体力 ' + (r.stamina || '—') + '</div></div>' +
+      '<div class="meta">' + esc(r.id) + ' · ' + CAT_NAME[r.cat] + ' · ' + esc(r.tool) + ' · 体力 ' + (r.stamina || '—') +
+        (r.price ? ' · 售价 ' + r.price : '') + (r.dq ? ' · ' + r.dq + '品质' : '') + '</div></div>' +
       '<button class="close" onclick="closeModal()">×</button></div>' +
     '<div class="modal-b">' +
       (r.alias && r.alias.length ? '<div class="kv"><span class="k">别名</span><span>' + esc(r.alias.join(' / ')) + '</span></div>' : '') +
-      (r.effect ? '<div class="kv"><span class="k">效果</span><span>' + esc(r.effect) + '</span></div>' : '') +
+      (r.effect ? '<div class="kv"><span class="k">词条</span><span>' + esc(r.effect) + (r.chance ? ' <span style="color:var(--dim)">（' + r.chance + '% 触发）</span>' : '') + '</span></div>' : '') +
+      (r.tags && r.tags.length ? '<div class="kv"><span class="k">标签</span><span style="color:var(--muted)">' + esc(r.tags.join(' · ')) + '</span></div>' : '') +
       '<div class="kv"><span class="k">图鉴</span><span style="color:' + (isOpen(r.id) ? 'var(--green)' : 'var(--dim)') + '">' + (isOpen(r.id) ? '已开 · 已标记收集' : '未开 · 还没解锁') + '</span></div>' +
-      (r.conf === 'mid' ? '<div class="kv"><span class="k">状态</span><span style="color:var(--wheat)">待核对 · ' + esc(r.note || '') + '</span></div>' : (r.note ? '<div class="kv"><span class="k">备注</span><span style="color:var(--muted)">' + esc(r.note) + '</span></div>' : '')) +
-      '<div class="sec-t">所需食材</div>' + rows +
+      (r.conf === 'mid' ? '<div class="kv"><span class="k">状态</span><span style="color:var(--wheat)">待核对 · ' + esc(r.note || '') + '</span></div>'
+        : ((r.note && (r.slots || []).length) ? '<div class="kv"><span class="k">备注</span><span style="color:var(--muted)">' + esc(r.note) + '</span></div>' : '')) +
+      '<div class="sec-t">' + ((r.slots || []).length ? '所需食材' : '获取方式') + '</div>' +
+      (rows || '<div style="margin-top:10px;padding:12px 14px;border-left:2px solid var(--wheat-d);background:rgba(226,180,95,.06);border-radius:0 8px 8px 0;color:var(--text);font-size:12.5px;line-height:1.7">' +
+        '<b style="color:var(--wheat)">这道菜没有固定配方</b><br>' + esc(r.note || (r.cat === '自由' ? '需要两份做好的菜再加工' : '由烹饪等级或特殊搭配触发，无法用原材料直接算出')) + '</div>') +
       '<div style="display:flex;gap:8px;margin-top:18px;flex-wrap:wrap">' +
-        '<button class="btn sm primary" onclick="addToCalc(\'' + r.id + '\');closeModal()">加入采购清单</button>' +
+        (r.noBuy ? '' : '<button class="btn sm primary" onclick="addToCalc(\'' + r.id + '\');closeModal()">加入采购清单</button>') +
         '<button class="btn sm" onclick="toggleCodex(\'' + r.id + '\', true)">' + (isOpen(r.id) ? '标记未开' : '标记已开') + '</button>' +
-        '<button class="btn sm ghost" onclick="gotoLookup(\'' + (r.slots[0] ? slotIds(r.slots[0])[0] || '' : '') + '\')">反查食材</button>' +
+        (((r.slots || []).length && !r.slots.every(x => x.cooked)) ? '<button class="btn sm ghost" onclick="gotoLookup(\'' + (slotIds(r.slots.find(x => !x.cooked))[0] || '') + '\')">反查食材</button>' : '') +
       '</div>' +
     '</div>'
   );
@@ -782,7 +803,8 @@ function showRecipe(id){
    视图 2：图鉴收集
    ========================================================= */
 const CX_KEY = 'sbg_codex_v1';
-const CAT_SEQ = ['简单','招牌','宴客','秘制'];
+const CAT_SEQ = ['简单','招牌','宴客','自由','秘制','奇迹','神秘'];
+const CAT_NAME = { '简单':'简单菜', '招牌':'招牌菜', '宴客':'宴客菜', '秘制':'秘制菜', '自由':'自由烹饪', '奇迹':'奇迹盛宴', '神秘':'神秘料理' };
 const codex = { set: new Set() };
 
 function isOpen(id){ return codex.set.has(String(id)); }
@@ -852,7 +874,8 @@ function renderCodexStats(){
     const d = s.filter(r => codex.set.has(r.id)).length;
     return '<span' + (s.length && d === s.length ? ' class="full"' : '') + '>' + cat + '<b>' + d + '/' + s.length + '</b></span>';
   }).join('');
-  document.getElementById('cx-buy').textContent = '一键采购未解锁（' + (total - done) + ' 道）';
+  const buyableLeft = DB.recipes.filter(r => !codex.set.has(r.id) && !r.noBuy).length;
+  document.getElementById('cx-buy').textContent = '一键采购未解锁（' + buyableLeft + ' 道）';
   const n = codexList().length;
   document.getElementById('cx-mark-open').textContent = '标为已开（' + n + '）';
   document.getElementById('cx-mark-lock').textContent = '标为未开（' + n + '）';
@@ -868,7 +891,7 @@ function renderCodex(){
     const sub = list.filter(r => r.cat === cat);
     if (!sub.length) return;
     const done = sub.filter(r => codex.set.has(r.id)).length;
-    html += '<div class="cx-block"><div class="sec-t">' + cat + '菜' +
+    html += '<div class="cx-block"><div class="sec-t">' + CAT_NAME[cat] +
       ' <span style="letter-spacing:0;color:' + (done === sub.length ? 'var(--green)' : 'var(--dim)') + '">' + done + ' / ' + sub.length + '</span></div>' +
       '<div class="cx-grid">' + sub.map(cxTile).join('') + '</div></div>';
   });
@@ -879,7 +902,7 @@ function renderCodex(){
 
 /* 反查采购：把所有未解锁菜谱各 1 次塞进计算器 */
 function purchaseLocked(){
-  const locked = DB.recipes.filter(r => !codex.set.has(r.id));
+  const locked = DB.recipes.filter(r => !codex.set.has(r.id) && !r.noBuy);
   if (!locked.length) return toast('图鉴已全开，没有需要采购的菜谱');
   const fill = replace => {
     if (replace){ calc.sel.clear(); calc.assign = {}; }
@@ -1021,7 +1044,7 @@ function renderLookup(){
     }
     const m = MAT[id];
     const strict = DB.recipes.filter(r => (r.slots||[]).some(s => s.req.type === 'item' && s.req.id === id));
-    const loose  = DB.recipes.filter(r => !strict.includes(r) && (r.slots||[]).some(s => s.req.type !== 'item' && slotIds(s).indexOf(id) >= 0));
+    const loose  = DB.recipes.filter(r => !strict.includes(r) && (r.slots||[]).some(s => s.req.type !== 'item' && !s.cooked && slotIds(s).indexOf(id) >= 0));
     head.innerHTML = '<b style="color:var(--wheat)">' + esc(m.name) + '</b> <span class="hint">' + esc(m.cat) + (m.sub ? ' · ' + m.sub : '') + (m.color ? ' · ' + m.color + '色' : '') + '</span>';
     let html = '<div class="res-h"><h2>' + esc(m.name) + '</h2><span class="cnt">固定需要 ' + strict.length + ' 道 · 可作为替代 ' + loose.length + ' 道</span></div>';
     if (m.alias && m.alias.length) html += '<div class="hint">又叫：' + esc(m.alias.join(' / ')) + '</div>';
@@ -1039,6 +1062,7 @@ function renderLookup(){
     }
     const can = [], near = [];
     DB.recipes.forEach(r => {
+      if (r.noBuy) return;
       const missing = [];
       (r.slots||[]).forEach(s => {
         const ids = slotIds(s);
@@ -1107,12 +1131,17 @@ function gotoLookup(matId){
 const calc = { sel: new Map(), assign: {} };
 
 function addToCalc(id, n){
+  const r = DB.recipes.find(x => x.id === id);
+  if (r && r.noBuy){
+    toast(r.cat === '自由' ? '这道菜要两份成品菜，无法折算成原材料' : '这道菜没有固定配方，无法算采购量');
+    return;
+  }
   calc.sel.set(id, (calc.sel.get(id) || 0) + (n || 1));
   renderCalc();
 }
 function renderPickList(){
   const q = document.getElementById('pick-q').value.trim().toLowerCase();
-  let list = DB.recipes.slice();
+  let list = DB.recipes.filter(r => !r.noBuy);
   if (q) list = list.filter(r => (SEARCH[r.id] || '').indexOf(q) >= 0);
   list.sort((a,b) => String(a.id).localeCompare(String(b.id), 'zh'));
   document.getElementById('pick-list').innerHTML = list.map(r =>
@@ -1365,7 +1394,7 @@ function slotEditorRow(s, i){
 function editRecipe(id){
   const isNew = !id;
   const r = isNew
-    ? { id:'', name:'', cat:'简单', tool:'煮锅', stamina:40, effect:'', alias:[], conf:'high', note:'', slots:[{ qty:1, req:{ type:'cat', id:'蔬菜' } }] }
+    ? { id:'', name:'', cat:'简单', tool:'煮锅', stamina:40, price:0, dq:'', effect:'', alias:[], conf:'high', note:'', slots:[{ qty:1, req:{ type:'cat', id:'蔬菜' } }] }
     : clone(DB.recipes.find(x => x.id === id));
   if (!r) return;
   openModal(
@@ -1375,10 +1404,12 @@ function editRecipe(id){
     '<div class="modal-b" id="edit-body">' +
       '<div class="form-row"><label>编号</label><input type="text" id="e-id" value="' + esc(r.id) + '" placeholder="如 001 或 M17"></div>' +
       '<div class="form-row"><label>菜名</label><input type="text" id="e-name" value="' + esc(r.name) + '"></div>' +
-      '<div class="form-row"><label>分类</label><select id="e-cat">' + ['简单','招牌','宴客','秘制'].map(c => '<option' + (r.cat === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
-        '<label style="width:40px;margin-left:8px">厨具</label><select id="e-tool">' + ['煮锅','烤箱','榨汁机'].map(t => '<option' + (r.tool === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>' +
+      '<div class="form-row"><label>分类</label><select id="e-cat">' + CAT_SEQ.map(c => '<option' + (r.cat === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
+        '<label style="width:40px;margin-left:8px">厨具</label><select id="e-tool">' + ['煮锅','烤箱','榨汁机','不限'].map(t => '<option' + (r.tool === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>' +
       '<div class="form-row"><label>体力</label><input type="number" id="e-sta" value="' + (r.stamina || 0) + '">' +
         '<label style="width:40px;margin-left:8px">状态</label><select id="e-conf"><option value="high"' + (r.conf !== 'mid' ? ' selected' : '') + '>正常</option><option value="mid"' + (r.conf === 'mid' ? ' selected' : '') + '>待核对</option></select></div>' +
+      '<div class="form-row"><label>售价</label><input type="number" id="e-price" value="' + (r.price || 0) + '">' +
+        '<label style="width:72px;margin-left:8px">成品品质</label><select id="e-dq"><option value=""' + (!r.dq ? ' selected' : '') + '>普通</option><option value="紫"' + (r.dq === '紫' ? ' selected' : '') + '>特优·紫</option><option value="金"' + (r.dq === '金' ? ' selected' : '') + '>顶级·金</option></select></div>' +
       '<div class="form-row"><label>效果</label><input type="text" id="e-eff" value="' + esc(r.effect || '') + '" placeholder="如 大力播洒 一阶"></div>' +
       '<div class="form-row"><label>别名</label><input type="text" id="e-alias" value="' + esc((r.alias||[]).join(' / ')) + '" placeholder="多个用 / 分隔"></div>' +
       '<div class="form-row"><label>备注</label><input type="text" id="e-note" value="' + esc(r.note || '') + '"></div>' +
@@ -1418,17 +1449,22 @@ function editRecipe(id){
       if (q) s.q = q;
       return s;
     });
-    const obj = {
+    const base = isNew ? {} : clone(DB.recipes.find(x => x.id === id));
+    const obj = Object.assign(base, {
       id: rid, name: name,
       cat: document.getElementById('e-cat').value,
       tool: document.getElementById('e-tool').value,
       stamina: parseInt(document.getElementById('e-sta').value, 10) || 0,
+      price: parseInt(document.getElementById('e-price').value, 10) || 0,
+      dq: document.getElementById('e-dq').value,
       effect: document.getElementById('e-eff').value.trim(),
       conf: document.getElementById('e-conf').value,
       note: document.getElementById('e-note').value.trim(),
       alias: document.getElementById('e-alias').value.split('/').map(x => x.trim()).filter(Boolean),
-      slots: slots
-    };
+      slots: slots.map(s => (s.req.type === 'cat' && s.req.id === '素菜/荤菜') ? Object.assign(s, { cooked: true }) : s)
+    });
+    // 「不用原材料算采购」的三类，分类决定 noBuy
+    if (['自由','奇迹','神秘'].includes(obj.cat)) obj.noBuy = true; else delete obj.noBuy;
     if (isNew) DB.recipes.push(obj);
     else {
       const i = DB.recipes.findIndex(x => x.id === id);
