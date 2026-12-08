@@ -3,3 +3,5 @@
 /.lab
 /node_modules
 *.log
+/test/*.png
+/test/*.json
