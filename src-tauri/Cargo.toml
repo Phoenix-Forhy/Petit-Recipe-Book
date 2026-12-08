@@ -1,6 +1,6 @@
 [package]
 name = "petit-recipe-book"
-version = "2.0.0"
+version = "2.0.1"
 description = "Star Valley recipe book with codex auto scanner"
 edition = "2021"
 rust-version = "1.77"

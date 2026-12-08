@@ -122,23 +122,7 @@ fn eval_emit(proxy: &EventLoopProxy<UserEvent>, to: To, ch: &str, payload: &str)
  * ------------------------------------------------------------------ */
 
 fn web_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("PRB_WEB") {
-        return PathBuf::from(p);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        let dir = exe.parent().unwrap_or(&exe).to_path_buf();
-        for cand in [
-            dir.join("web"),
-            dir.join("resources").join("web"),
-            dir.join("..").join("web"),
-            dir.join("..").join("Resources").join("web"),
-        ] {
-            if cand.join("index.html").exists() {
-                return cand;
-            }
-        }
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../web")
+    petit_recipe_book::data::web_root()
 }
 
 fn data_dir() -> PathBuf {
@@ -616,6 +600,44 @@ fn selftest() {
                                 out(&format!("OCR {} 行，耗时 {:?}", lines.len(), t0.elapsed()));
                                 for l in lines.iter().take(14) {
                                     out(&format!("  ({},{}) {}", l.x, l.y, l.text));
+                                }
+                                // 顺便跑一遍版面解析，直接告诉用户"对齐没对齐"
+                                let a = petit_recipe_book::vision::analyze(&px, cw, ch, &lines, None);
+                                out(&format!(
+                                    "版面：{} 组 / {} 格 · 拟合列距 {:.1} 行距 {:.1} 列数 {} （{} 维）· 顶部计数 {:?}",
+                                    a.groups.len(),
+                                    a.cells.len(),
+                                    a.geom.col_pitch,
+                                    a.geom.row_pitch,
+                                    a.geom.cols,
+                                    a.geom.fits,
+                                    a.top
+                                ));
+                                if a.groups.is_empty() {
+                                    out("  ⚠ 没识别到分组标题（如「炒菜 4/9」），请确认停在万象收藏→菜肴→网格视图");
+                                }
+                                for g in a.groups.iter().take(6) {
+                                    let n = a.cells.iter().filter(|c| c.group == g.name).count();
+                                    out(&format!(
+                                        "  组 {} {}/{} header_y={:.0} 本帧 {} 格",
+                                        g.name, g.unlocked, g.total, g.header_y, n
+                                    ));
+                                }
+                                if let Some(n) = &a.geom_note {
+                                    out(&format!("  注意：{n}"));
+                                }
+                                let mut sample: Vec<_> = a.cells.iter().take(10).collect();
+                                sample.sort_by_key(|c| (c.group.clone(), c.row, c.col));
+                                for c in sample {
+                                    out(&format!(
+                                        "   {} r{}c{} y={:.0} sat={:.2} {}",
+                                        c.group,
+                                        c.row,
+                                        c.col,
+                                        c.y,
+                                        c.sat,
+                                        c.name.clone().unwrap_or_else(|| "?".into())
+                                    ));
                                 }
                             }
                             Err(e) => out(&format!("OCR 失败: {e}")),

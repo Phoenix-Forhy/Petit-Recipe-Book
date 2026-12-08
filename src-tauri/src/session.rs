@@ -1,6 +1,6 @@
 //! 扫描会话：置顶窗口 → 逐屏抓帧 OCR → 滚动 → 拼接 → 用组头计数自校准判三态。
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Instant;
@@ -8,7 +8,7 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::ocr::Ocr;
-use crate::vision::{self, ROW_FROM_HEADER, ROW_PITCH};
+use crate::vision::{self, Geometry};
 use crate::win;
 
 #[derive(Serialize, Clone)]
@@ -53,7 +53,7 @@ pub struct ScanOut {
 struct Raw {
     group: String,
     col: usize,
-    gy: f32,
+    row: usize,
     score: f32,
     name: Option<String>,
 }
@@ -98,10 +98,13 @@ pub fn run<F: Fn(Progress)>(on_progress: F, cancel: Arc<AtomicBool>) -> Result<S
 
     let mut ocr = Ocr::spawn()?;
     let frame_path = std::env::temp_dir().join("prb_frame.png");
+    // OCR 会把「炖菜」读成「炖采」，用数据里的分组名纠回来，否则同组会被拆成两组
+    let canon = crate::data::canonical_groups();
 
     let mut raws: Vec<Raw> = Vec::new();
     let mut headers: Vec<(String, u32, u32, f32)> = Vec::new();
     let mut top: Option<(u32, u32)> = None;
+    let mut geom: Option<Geometry> = None;
     let mut acc = 0.0f32;
     let mut prev: Option<(Vec<u8>, i32, i32)> = None;
     let mut still = 0u32;
@@ -138,7 +141,7 @@ pub fn run<F: Fn(Progress)>(on_progress: F, cancel: Arc<AtomicBool>) -> Result<S
                 Vec::new()
             }
         };
-        let analysis = vision::analyze(&px, w, h, &lines);
+        let analysis = vision::analyze(&px, w, h, &lines, geom.as_ref());
         if frames == 0 && analysis.groups.is_empty() {
             // 第一屏就没看到组头，多半是没停在图鉴页；立刻停手，别把游戏界面乱滚一通
             let keep = std::env::temp_dir().join("prb_first_frame.png");
@@ -148,26 +151,60 @@ pub fn run<F: Fn(Progress)>(on_progress: F, cancel: Arc<AtomicBool>) -> Result<S
                 keep.display()
             ));
         }
+        if geom.is_none() && analysis.geom.fits > 0 {
+            // 首帧拟合成功，后续帧沿用，保证同一次扫描里行号口径一致
+            emit(
+                &on_progress,
+                "校准网格",
+                frames,
+                raws.len(),
+                headers.len(),
+                &format!(
+                    "列距 {:.1} 行距 {:.1} 列数 {}",
+                    analysis.geom.col_pitch, analysis.geom.row_pitch, analysis.geom.cols
+                ),
+            );
+            if let Some(n) = &analysis.geom_note {
+                warnings.push(n.clone());
+            }
+            geom = Some(analysis.geom.clone());
+        }
+        let mut name_fix: HashMap<String, String> = HashMap::new();
+        for g in &analysis.groups {
+            if let Some(c) = crate::data::snap_group(&g.name, &canon) {
+                if c != g.name {
+                    name_fix.insert(g.name.clone(), c);
+                }
+            }
+        }
+        let fix = |s: &str| -> String {
+            name_fix
+                .get(s)
+                .cloned()
+                .unwrap_or_else(|| s.to_string())
+        };
+
         if let Some(t) = analysis.top {
             top = Some(t);
         }
         for g in &analysis.groups {
+            let gname = fix(&g.name);
             let gy = g.header_y + acc;
-            match headers.iter_mut().find(|x| x.0 == g.name) {
+            match headers.iter_mut().find(|x| x.0 == gname) {
                 Some(item) => {
                     item.1 = g.unlocked;
                     item.2 = g.total;
                     item.3 = gy;
                 }
-                None => headers.push((g.name.clone(), g.unlocked, g.total, gy)),
+                None => headers.push((gname, g.unlocked, g.total, gy)),
             }
         }
         for c in &analysis.cells {
-            let gy = c.y + acc;
+            let gname = fix(&c.group);
             let score = c.sat + c.sat_shadow * 0.5;
-            let existing = raws.iter_mut().find(|r| {
-                r.group == c.group && r.col == c.col && (r.gy - gy).abs() < 14.0 * scale
-            });
+            let existing = raws
+                .iter_mut()
+                .find(|r| r.group == gname && r.col == c.col && r.row == c.row);
             match existing {
                 Some(r) => {
                     if r.name.is_none() && c.name.is_some() {
@@ -178,9 +215,9 @@ pub fn run<F: Fn(Progress)>(on_progress: F, cancel: Arc<AtomicBool>) -> Result<S
                     }
                 }
                 None => raws.push(Raw {
-                    group: c.group.clone(),
+                    group: gname,
                     col: c.col,
-                    gy,
+                    row: c.row,
                     score,
                     name: c.name.clone(),
                 }),
@@ -207,18 +244,17 @@ pub fn run<F: Fn(Progress)>(on_progress: F, cancel: Arc<AtomicBool>) -> Result<S
     }
 
     headers.sort_by(|a, b| a.3.partial_cmp(&b.3).unwrap());
+    let cols = geom.as_ref().map(|g| g.cols).unwrap_or(vision::COLS).max(1);
 
     let mut groups: Vec<GroupOut> = Vec::new();
-    for (name, unlocked, total, gy_h) in &headers {
+    for (name, unlocked, total, _gy_h) in &headers {
         let mut cells: Vec<CellOut> = Vec::new();
         let mut named: Vec<(u32, String, f32, usize)> = Vec::new();
         for r in raws.iter().filter(|r| &r.group == name) {
-            let row = ((r.gy - gy_h - ROW_FROM_HEADER * scale) / (ROW_PITCH * scale)).round();
-            let idx = row * vision::COLS as f32 + r.col as f32;
-            if idx < 0.0 || idx >= *total as f32 {
+            let idx = r.row as u32 * cols as u32 + r.col as u32;
+            if idx >= *total {
                 continue;
             }
-            let idx = idx as u32;
             if let Some(n) = &r.name {
                 named.push((idx, n.clone(), r.score, r.col));
             } else {
