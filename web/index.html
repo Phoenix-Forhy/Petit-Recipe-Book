@@ -157,6 +157,37 @@
   .cxt.done .nm{color:var(--text)}
   .cxt .sub{display:block;font-size:10px;color:var(--dim);font-family:ui-monospace,Consolas,monospace;letter-spacing:.02em}
   .cxt.done .sub{color:var(--green);opacity:.75}
+  .cxt.known .box{background:rgba(226,180,95,.14);border-color:var(--wheat);color:var(--wheat)}
+  .cxt.known .nm{color:var(--muted)}
+  .cxt .box.q{color:rgba(255,255,255,.28);font-size:11px}
+
+  /* ---------- scanner ---------- */
+  .scan{margin-bottom:18px;padding:15px 17px}
+  .scan-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .scan-h .t{font-size:12px;letter-spacing:.14em;color:var(--dim)}
+  .scan-h .st{margin-left:auto;font-size:11.5px;color:var(--muted)}
+  .scan-b{display:flex;gap:9px;flex-wrap:wrap;margin-top:12px;align-items:center}
+  .scan-note{font-size:11.5px;color:var(--dim);line-height:1.65;margin:11px 0 0}
+  .pbar{height:7px;border-radius:5px;background:var(--bg2);border:1px solid var(--line);overflow:hidden;margin-top:12px}
+  .pbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#7fae64,#e2b45f);transition:width .3s ease}
+  .pbar.indet i{width:35%;animation:slide 1.1s ease-in-out infinite}
+  @keyframes slide{0%{transform:translateX(-100%)}100%{transform:translateX(320%)}}
+  .scan-log{margin-top:10px;font-size:11.5px;color:var(--muted);line-height:1.7;max-height:120px;overflow:auto}
+  .scan-log b{color:var(--wheat);font-family:ui-monospace,Consolas,monospace;font-weight:400}
+  .sres{margin-top:12px;border-top:1px dashed var(--line);padding-top:12px}
+  .sres .row{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:8px}
+  .tag{font-size:11px;padding:2px 9px;border-radius:20px;border:1px solid var(--line);background:var(--panel2);color:var(--muted)}
+  .tag.ok{color:var(--green);border-color:rgba(137,189,108,.4)}
+  .tag.warn{color:var(--wheat);border-color:rgba(226,180,95,.4)}
+  .tag.bad{color:#e08a7a;border-color:rgba(224,138,122,.4)}
+  .warnlist{margin:8px 0 0;padding-left:16px;font-size:11.5px;color:var(--wheat);line-height:1.7}
+  .maptbl{width:100%;border-collapse:collapse;font-size:12px}
+  .maptbl th,.maptbl td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+  .maptbl th{color:var(--dim);font-weight:400;font-size:11px;letter-spacing:.04em;position:sticky;top:0;background:var(--panel)}
+  .maptbl td.idx{color:var(--dim);font-family:ui-monospace,Consolas,monospace;width:44px}
+  .maptbl select{width:100%;max-width:230px;padding:4px 6px;font-size:12px;background:var(--bg2);color:var(--text);border:1px solid var(--line);border-radius:7px}
+  .maptbl tr.miss select{border-color:rgba(226,180,95,.5)}
+  .mapgrp{font-size:12px;color:var(--wheat);margin:14px 0 6px;letter-spacing:.04em}
 
   /* ---------- lookup ---------- */
   .two{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;align-items:start}
@@ -380,6 +411,25 @@
     <div class="note">
       <b>玩法：</b>点任意卡片切换「已开 / 未开」，状态自动存在本机，下次打开还在。想快速对照游戏里的万象收藏，切到「仅未解锁」逐个点；也可用「导出图鉴」存档、换设备时再「导入图鉴」。
     </div>
+    <div class="panel scan" id="scan-panel">
+      <div class="scan-h">
+        <span class="t">自动检测</span>
+        <span class="st" id="scan-st">未检测</span>
+      </div>
+      <div class="scan-b">
+        <button class="btn primary" id="scan-start">开始自动扫描图鉴</button>
+        <button class="btn sm" id="scan-stop" disabled>停止</button>
+        <button class="btn sm ghost" id="scan-preview">抓帧预览</button>
+        <button class="btn sm ghost" id="scan-map">映射表</button>
+      </div>
+      <p class="scan-note" id="scan-note">
+        用法：在游戏里打开 <b>万象收藏 → 菜肴</b>，切到<b>分组</b>视图（能看到「炒菜 4/9」这种标题），然后点上面的按钮。
+        程序会自动把游戏切到前台、滚到顶部、逐屏识别、滚到底，全程约 20 秒，结束时自动回到这里。
+      </p>
+      <div class="pbar" id="scan-bar" style="display:none"><i id="scan-bar-i"></i></div>
+      <div class="scan-log" id="scan-log" style="display:none"></div>
+      <div class="sres" id="scan-res" style="display:none"></div>
+    </div>
     <div class="codex-top">
       <div class="panel cp">
         <div class="cp-top"><span class="t">图鉴进度</span><span class="big" id="cx-pct">0%</span></div>
@@ -414,6 +464,8 @@
         <button class="on" data-mode="all">全部</button>
         <button data-mode="locked">仅未解锁</button>
         <button data-mode="open">仅已解锁</button>
+        <button data-mode="known">已知未解锁</button>
+        <button data-mode="unknown">未知</button>
       </div>
       <div class="field"><input type="text" id="cx-q" placeholder="搜菜名 / 编号 / 别名…" style="width:240px"></div>
       <div class="spacer"></div>
@@ -803,16 +855,25 @@ function showRecipe(id){
    视图 2：图鉴收集
    ========================================================= */
 const CX_KEY = 'sbg_codex_v1';
+const CXX_KEY = 'sbg_codex_known_v1';
 const CAT_SEQ = ['简单','招牌','宴客','自由','秘制','奇迹','神秘'];
 const CAT_NAME = { '简单':'简单菜', '招牌':'招牌菜', '宴客':'宴客菜', '秘制':'秘制菜', '自由':'自由烹饪', '奇迹':'奇迹盛宴', '神秘':'神秘料理' };
-const codex = { set: new Set() };
+const codex = { set: new Set(), known: new Set() };
 
 function isOpen(id){ return codex.set.has(String(id)); }
+/** 0=未知（游戏里连名字都没有）1=已知但未解锁 2=已解锁 */
+function cxState(id){
+  id = String(id);
+  if (codex.set.has(id)) return 2;
+  if (codex.known.has(id)) return 1;
+  return 0;
+}
 function codexDone(){ return DB.recipes.filter(r => codex.set.has(r.id)).length; }
 function sanitizeCodex(){
   const ids = new Set(DB.recipes.map(r => r.id));
   let changed = false;
   [...codex.set].forEach(i => { if (!ids.has(i)){ codex.set.delete(i); changed = true; } });
+  [...codex.known].forEach(i => { if (!ids.has(i)){ codex.known.delete(i); changed = true; } });
   return changed;
 }
 function loadCodex(){
@@ -824,16 +885,29 @@ function loadCodex(){
       arr.forEach(id => codex.set.add(String(id)));
     }catch(e){}
   }
+  const rawx = store.get(CXX_KEY);
+  if (rawx){
+    try{
+      const arr = JSON.parse(rawx);
+      if (Array.isArray(arr)) arr.forEach(id => codex.known.add(String(id)));
+    }catch(e){}
+  }
   sanitizeCodex();
 }
 function saveCodex(){
   if (!codex.set.size) store.del(CX_KEY);
   else store.set(CX_KEY, JSON.stringify([...codex.set].sort()));
+  if (!codex.known.size) store.del(CXX_KEY);
+  else store.set(CXX_KEY, JSON.stringify([...codex.known].sort()));
   if (!store.ok) toast('浏览器限制了本地存储，图鉴标记仅在本次有效，请用「导出图鉴」保存');
 }
 function toggleCodex(id, keepModal){
   id = String(id);
-  if (codex.set.has(id)) codex.set.delete(id); else codex.set.add(id);
+  // 点击循环：未知 → 已解锁 → 已知未解锁 → 未知
+  const st = cxState(id);
+  codex.set.delete(id); codex.known.delete(id);
+  if (st === 0) codex.set.add(id);
+  else if (st === 2) codex.known.add(id);
   saveCodex();
   renderCodex(); renderGrid(); updateHeaderStats();
   if (keepModal) showRecipe(id);
@@ -843,19 +917,26 @@ const cstate = { mode:'all', q:'' };
 
 function codexList(){
   let list = DB.recipes.slice();
-  if (cstate.mode === 'locked') list = list.filter(r => !codex.set.has(r.id));
-  if (cstate.mode === 'open')   list = list.filter(r => codex.set.has(r.id));
+  if (cstate.mode === 'locked') list = list.filter(r => cxState(r.id) < 2);
+  if (cstate.mode === 'open')   list = list.filter(r => cxState(r.id) === 2);
+  if (cstate.mode === 'known')  list = list.filter(r => cxState(r.id) === 1);
+  if (cstate.mode === 'unknown')list = list.filter(r => cxState(r.id) === 0);
   const q = cstate.q.trim().toLowerCase();
   if (q) list = list.filter(r => (SEARCH[r.id] || '').indexOf(q) >= 0);
   list.sort((a,b) => String(a.id).localeCompare(String(b.id), 'zh'));
   return list;
 }
 
+const CX_LABEL = ['未知','已知未解锁','已解锁'];
+const CX_TIP = ['（点一下标为已解锁）','（点一下标为已解锁；再点一次变回未知）','（点一下改为已知未解锁）'];
+
 function cxTile(r){
-  const done = codex.set.has(r.id);
-  return '<div class="cxt' + (done ? ' done' : '') + '" data-cx="' + esc(r.id) + '" title="' +
-    esc(r.name + ' · ' + r.id + (done ? '（点一下改为未开）' : '（点一下标记为已开）')) + '">' +
-    '<span class="box">✓</span>' +
+  const st = cxState(r.id);
+  const cls = st === 2 ? ' done' : (st === 1 ? ' known' : '');
+  const mark = st === 2 ? '✓' : (st === 1 ? '?' : '·');
+  return '<div class="cxt' + cls + '" data-cx="' + esc(r.id) + '" title="' +
+    esc(r.name + ' · ' + r.id + ' · ' + CX_LABEL[st] + CX_TIP[st]) + '">' +
+    '<span class="box' + (st === 0 ? ' q' : '') + '">' + mark + '</span>' +
     '<span class="inf"><span class="nm">' + esc(r.name) + '</span>' +
     '<span class="sub">' + esc(r.id) + ' · ' + esc(r.tool) + '</span></span></div>';
 }
@@ -863,18 +944,21 @@ function cxTile(r){
 function renderCodexStats(){
   const total = DB.recipes.length;
   const done = codexDone();
+  const known = DB.recipes.filter(r => cxState(r.id) === 1).length;
+  const unknown = total - done - known;
   const pct = total ? Math.round(done / total * 100) : 0;
   document.getElementById('cx-pct').textContent = pct + '%';
   document.getElementById('cx-bar').style.width = pct + '%';
   document.getElementById('cx-meta').innerHTML =
-    '已开 <b style="color:var(--green);font-family:ui-monospace,Consolas,monospace">' + done + '</b> 道 · ' +
-    '未开 <b style="color:var(--wheat);font-family:ui-monospace,Consolas,monospace">' + (total - done) + '</b> 道 · 共 ' + total + ' 道';
+    '已解锁 <b style="color:var(--green);font-family:ui-monospace,Consolas,monospace">' + done + '</b> · ' +
+    '已知未解锁 <b style="color:var(--wheat);font-family:ui-monospace,Consolas,monospace">' + known + '</b> · ' +
+    '未知 <b style="color:var(--dim);font-family:ui-monospace,Consolas,monospace">' + unknown + '</b> · 共 ' + total + ' 道';
   document.getElementById('cx-cats').innerHTML = CAT_SEQ.map(cat => {
     const s = DB.recipes.filter(r => r.cat === cat);
-    const d = s.filter(r => codex.set.has(r.id)).length;
+    const d = s.filter(r => cxState(r.id) === 2).length;
     return '<span' + (s.length && d === s.length ? ' class="full"' : '') + '>' + cat + '<b>' + d + '/' + s.length + '</b></span>';
   }).join('');
-  const buyableLeft = DB.recipes.filter(r => !codex.set.has(r.id) && !r.noBuy).length;
+  const buyableLeft = DB.recipes.filter(r => cxState(r.id) < 2 && !r.noBuy).length;
   document.getElementById('cx-buy').textContent = '一键采购未解锁（' + buyableLeft + ' 道）';
   const n = codexList().length;
   document.getElementById('cx-mark-open').textContent = '标为已开（' + n + '）';
@@ -890,19 +974,21 @@ function renderCodex(){
   CAT_SEQ.forEach(cat => {
     const sub = list.filter(r => r.cat === cat);
     if (!sub.length) return;
-    const done = sub.filter(r => codex.set.has(r.id)).length;
+    const done = sub.filter(r => cxState(r.id) === 2).length;
+    const known = sub.filter(r => cxState(r.id) === 1).length;
+    const tail = known ? ' <span style="color:var(--dim);font-size:11px">+' + known + ' 已知</span>' : '';
     html += '<div class="cx-block"><div class="sec-t">' + CAT_NAME[cat] +
-      ' <span style="letter-spacing:0;color:' + (done === sub.length ? 'var(--green)' : 'var(--dim)') + '">' + done + ' / ' + sub.length + '</span></div>' +
+      ' <span style="letter-spacing:0;color:' + (done === sub.length ? 'var(--green)' : 'var(--dim)') + '">' + done + ' / ' + sub.length + '</span>' + tail + '</div>' +
       '<div class="cx-grid">' + sub.map(cxTile).join('') + '</div></div>';
   });
   document.getElementById('cx-grid').innerHTML = html || '<div class="empty">没有符合条件的菜谱</div>';
-  document.getElementById('cx-hint').textContent = '显示 ' + list.length + ' / ' + DB.recipes.length + ' 道 · 点卡片切换状态';
+  document.getElementById('cx-hint').textContent = '显示 ' + list.length + ' / ' + DB.recipes.length + ' 道 · 点卡片循环切换状态';
   renderCodexStats();
 }
 
 /* 反查采购：把所有未解锁菜谱各 1 次塞进计算器 */
 function purchaseLocked(){
-  const locked = DB.recipes.filter(r => !codex.set.has(r.id) && !r.noBuy);
+  const locked = DB.recipes.filter(r => cxState(r.id) < 2 && !r.noBuy);
   if (!locked.length) return toast('图鉴已全开，没有需要采购的菜谱');
   const fill = replace => {
     if (replace){ calc.sel.clear(); calc.assign = {}; }
@@ -925,22 +1011,24 @@ function purchaseLocked(){
 
 /* 图鉴导入导出 */
 function exportCodex(){
-  const unlocked = DB.recipes.filter(r => codex.set.has(r.id)).map(r => r.id);
+  const unlocked = DB.recipes.filter(r => cxState(r.id) === 2).map(r => r.id);
+  const known = DB.recipes.filter(r => cxState(r.id) === 1).map(r => r.id);
   const payload = {
-    app: '星布谷地菜谱手册', type: 'codex', version: 1,
+    app: '星布谷地菜谱手册', type: 'codex', version: 2,
     exportedAt: new Date().toISOString(),
-    total: DB.recipes.length, unlockedCount: unlocked.length,
-    unlocked: unlocked
+    total: DB.recipes.length, unlockedCount: unlocked.length, knownCount: known.length,
+    unlocked: unlocked, known: known
   };
   download('星布谷地图鉴.json', JSON.stringify(payload, null, 2), 'application/json');
 }
 
 function applyCodexImport(data){
   let ids = [];
+  let knownIds = [];
   if (Array.isArray(data)) ids = data;
-  else if (data && Array.isArray(data.unlocked)) ids = data.unlocked;
+  else if (data && Array.isArray(data.unlocked)) { ids = data.unlocked; if (Array.isArray(data.known)) knownIds = data.known; }
   else if (data && typeof data === 'object') ids = Object.keys(data).filter(k => data[k] === true || data[k] === 1 || data[k] === 'true');
-  if (!ids.length) throw new Error('文件里没有找到菜谱编号');
+  if (!ids.length && !knownIds.length) throw new Error('文件里没有找到菜谱编号');
   const valid = new Set(DB.recipes.map(r => r.id));
   const known = [], unknown = [];
   ids.forEach(x => {
@@ -949,25 +1037,33 @@ function applyCodexImport(data){
     if (valid.has(s)){ if (known.indexOf(s) < 0) known.push(s); }
     else unknown.push(s);
   });
-  if (!known.length && !unknown.length) throw new Error('文件里没有有效的编号');
-  if (!known.length) throw new Error('文件里 ' + unknown.length + ' 个编号都不在当前菜谱库中');
-  const desc = '识别到 <b style="color:var(--green)">' + known.length + '</b> 道已开图鉴' +
+  const knownHit = knownIds.map(x => String(x).trim()).filter(x => valid.has(x));
+  if (!known.length && !unknown.length && !knownHit.length) throw new Error('文件里没有有效的编号');
+  if (!known.length && !knownHit.length) throw new Error('文件里 ' + unknown.length + ' 个编号都不在当前菜谱库中');
+  const desc = '识别到 <b style="color:var(--green)">' + known.length + '</b> 道已解锁' +
+    (knownHit.length ? '、<b style="color:var(--wheat)">' + knownHit.length + '</b> 道已知未解锁' : '') +
     (unknown.length ? '；另有 <b style="color:var(--wheat)">' + unknown.length + '</b> 个编号在当前菜谱库中找不到，将忽略' : '') +
     '。<br>要替换现有标记，还是与现有标记合并？';
   askModal('导入图鉴', desc, [
     { t:'替换（' + known.length + ' 道）', cls:'primary', fn:() => {
-        codex.set = new Set(known); saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
-        toast('已替换为 ' + known.length + ' 道已开');
+        codex.set = new Set(known); codex.known = new Set(knownHit);
+        saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
+        toast('已替换为 ' + known.length + ' 道已解锁');
       } },
     { t:'合并', fn:() => {
-        known.forEach(i => codex.set.add(i)); saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
-        toast('合并后共 ' + codexDone() + ' 道已开');
+        known.forEach(i => { codex.set.add(i); codex.known.delete(i); });
+        knownHit.forEach(i => { if (!codex.set.has(i)) codex.known.add(i); });
+        saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
+        toast('合并后共 ' + codexDone() + ' 道已解锁');
       } }
   ]);
 }
 
 function markCodex(list, open){
-  list.forEach(r => open ? codex.set.add(r.id) : codex.set.delete(r.id));
+  list.forEach(r => {
+    if (open){ codex.set.add(r.id); codex.known.delete(r.id); }
+    else { codex.set.delete(r.id); codex.known.add(r.id); }
+  });
   saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
   toast((open ? '已标为已开 ' : '已标为未开 ') + list.length + ' 道');
 }
@@ -1002,9 +1098,9 @@ document.getElementById('file-codex').addEventListener('change', e => {
   fr.readAsText(f);
 });
 document.getElementById('btn-clear-codex').addEventListener('click', () => {
-  if (!codexDone() && !codex.set.size) return toast('当前没有图鉴标记');
+  if (!codex.set.size && !codex.known.size) return toast('当前没有图鉴标记');
   if (!confirm('清除本机全部图鉴标记？菜谱数据不受影响，但标记无法找回（可先导出备份）。')) return;
-  codex.set.clear(); saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
+  codex.set.clear(); codex.known.clear(); saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
   toast('已清除图鉴标记');
 });
 
@@ -1592,5 +1688,6 @@ buildIndex();
 refreshAll();
 if (!store.ok) toast('浏览器限制了本地存储，改动不会自动保存');
 </script>
+<script src="scan.js"></script>
 </body>
 </html>

@@ -1,0 +1,5 @@
+/src-tauri/target
+/dist
+/.lab
+/node_modules
+*.log

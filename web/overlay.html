@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>scan</title>
+<style>
+  html,body{margin:0;height:100%;background:transparent;overflow:hidden;
+    font-family:-apple-system,"Segoe UI","Microsoft YaHei",sans-serif;user-select:none;cursor:default}
+  .pill{display:flex;align-items:center;gap:10px;margin:6px;padding:12px 14px;border-radius:14px;
+    background:rgba(26,22,18,.92);color:#f6ecd6;box-shadow:0 8px 24px rgba(0,0,0,.35);
+    border:1px solid rgba(246,236,214,.16)}
+  .dot{width:8px;height:8px;border-radius:50%;background:#7ed6a5;flex:0 0 auto;
+    animation:pulse 1.2s ease-in-out infinite}
+  @keyframes pulse{0%,100%{opacity:.35}50%{opacity:1}}
+  .txt{flex:1;min-width:0}
+  .t1{font-size:12px;font-weight:500;letter-spacing:.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .t2{font-size:11px;color:rgba(246,236,214,.62);margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .esc{font-size:10px;color:rgba(246,236,214,.45);border:1px solid rgba(246,236,214,.2);
+    border-radius:6px;padding:2px 5px;flex:0 0 auto}
+</style>
+</head>
+<body>
+<div class="pill">
+  <span class="dot"></span>
+  <div class="txt">
+    <div class="t1" id="t1">正在扫描图鉴</div>
+    <div class="t2" id="t2">请勿切换窗口</div>
+  </div>
+  <span class="esc">ESC</span>
+</div>
+<script>
+  const t1 = document.getElementById('t1');
+  const t2 = document.getElementById('t2');
+  function listen(ev, fn){
+    if (window.__TAURI__ && window.__TAURI__.event) window.__TAURI__.event.listen(ev, fn);
+  }
+  listen('scan://progress', e => {
+    const p = e.payload || {};
+    t1.textContent = p.stage || '扫描中';
+    const bits = [];
+    if (p.groups) bits.push(p.groups + ' 组');
+    if (p.cells) bits.push(p.cells + ' 道');
+    if (p.frame) bits.push('第 ' + p.frame + ' 屏');
+    t2.textContent = bits.join(' · ') || (p.note || '请勿切换窗口');
+  });
+  listen('scan://done', () => { t1.textContent = '扫描完成'; t2.textContent = '正在回到主窗口'; });
+  listen('scan://error', e => { t1.textContent = '扫描失败'; t2.textContent = String(e.payload || '').slice(0, 40); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && window.__TAURI__) window.__TAURI__.core.invoke('cancel_scan').catch(() => {});
+  });
+</script>
+</body>
+</html>

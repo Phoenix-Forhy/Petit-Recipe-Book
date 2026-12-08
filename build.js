@@ -4,8 +4,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const src = path.join(__dirname, 'data', 'recipes.json');
-const out = path.join(__dirname, 'data', 'data.js');
+const src = path.join(__dirname, 'web', 'data', 'recipes.json');
+const out = path.join(__dirname, 'web', 'data', 'data.js');
 
 const db = JSON.parse(fs.readFileSync(src, 'utf8'));
 
@@ -42,6 +42,6 @@ fs.writeFileSync(out, 'window.SBG_DATA=' + JSON.stringify(db) + ';');
 
 const byCat = {};
 db.recipes.forEach(r => byCat[r.cat] = (byCat[r.cat] || 0) + 1);
-console.log('✓ 已生成 data/data.js');
+console.log('✓ 已生成 web/data/data.js');
 console.log('  菜谱 ' + db.recipes.length + ' 道：' + Object.entries(byCat).map(([k, v]) => k + ' ' + v).join(' / '));
 console.log('  食材 ' + db.materials.length + ' 种 · 大类 ' + db.categories.length + ' 个');
