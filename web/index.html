@@ -22,8 +22,46 @@
     --purple:#b092e0;
     --gold:#eecb6a;
     --red:#d98b6a;
+    --hover:rgba(255,255,255,.03);
+    --modal-bg:#1e2417;
     --shadow:0 10px 30px rgba(0,0,0,.35);
   }
+  /* 浅色主题：由设置按钮切换，覆盖全部语义色，组件样式无需改动 */
+  :root[data-theme="light"]{
+    --bg:#f4f1e8;
+    --bg2:#eae5d6;
+    --panel:#fffdf7;
+    --panel2:#f6f2e7;
+    --panel3:#ede7d7;
+    --line:#d8d2c0;
+    --line2:#c3bca5;
+    --text:#2c2a20;
+    --muted:#6b6757;
+    --dim:#938e7b;
+    --wheat:#9a6b1f;
+    --wheat-d:#b2802c;
+    --green:#4e8a35;
+    --purple:#7d55b8;
+    --gold:#a97d1e;
+    --red:#b85a3c;
+    --hover:rgba(0,0,0,.035);
+    --modal-bg:#fffdf7;
+    --shadow:0 10px 30px rgba(60,50,30,.18);
+  }
+  /* 浅色下几处固定浅色文字需要加深，否则看不清 */
+  :root[data-theme="light"] h1{background:linear-gradient(100deg,#7a5a1e,#a97f33 55%,#8a5f24)}
+  :root[data-theme="light"] .chip{color:#6b6757}
+  :root[data-theme="light"] .chip.c{color:#8a8574}
+  :root[data-theme="light"] .cxt .box.q{color:rgba(0,0,0,.28)}
+  :root[data-theme="light"] .note{color:#6b5a38}
+  :root[data-theme="light"] .tag.bad{color:#a8472f}
+  :root[data-theme="light"] .pitem.cat-招牌 .nm{color:#6a4ba0}
+  :root[data-theme="light"] .pitem.cat-宴客 .nm{color:#9a6b1f}
+  :root[data-theme="light"] .pitem.cat-秘制 .nm{color:#4e8a35}
+  :root[data-theme="light"] .pitem.cat-自由 .nm{color:#3a7a94}
+  :root[data-theme="light"] .pitem.cat-奇迹 .nm{color:#9a6b1f}
+  :root[data-theme="light"] .pitem.cat-神秘 .nm{color:#8a4f7a}
+  :root[data-theme="light"] .mask{background:rgba(40,38,30,.5)}
   *{box-sizing:border-box}
   html,body{margin:0;padding:0}
   body{
@@ -31,6 +69,7 @@
       radial-gradient(900px 500px at 8% -10%, rgba(226,180,95,.10), transparent 60%),
       radial-gradient(700px 500px at 100% 0%, rgba(137,189,108,.07), transparent 55%),
       var(--bg);
+    transition:background-color .25s,color .25s;
     color:var(--text);
     font-family:"PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,-apple-system,sans-serif;
     font-size:14px;line-height:1.6;
@@ -52,6 +91,39 @@
   .stat b{display:block;font-size:19px;color:var(--wheat);font-family:ui-monospace,Consolas,monospace;line-height:1.2}
   .stat span{font-size:11px;color:var(--dim);letter-spacing:.06em}
 
+  /* ---------- 设置按钮 / 面板 ---------- */
+  .hd-actions{display:flex;align-items:center;gap:10px}
+  .gear-btn{
+    appearance:none;width:40px;height:40px;flex:none;cursor:pointer;
+    background:var(--panel);border:1px solid var(--line2);border-radius:12px;
+    color:var(--muted);font-size:19px;line-height:1;display:flex;align-items:center;justify-content:center;
+    transition:color .18s,border-color .18s,background .18s;
+  }
+  .gear-btn:hover{color:var(--wheat);border-color:var(--wheat-d);background:var(--panel2)}
+  .set-wrap{position:relative}
+  .set-panel{
+    position:absolute;right:0;top:48px;width:248px;z-index:60;
+    background:var(--panel);border:1px solid var(--line2);border-radius:14px;
+    box-shadow:var(--shadow);padding:6px;display:none;
+  }
+  .set-panel.open{display:block;animation:fade .16s ease}
+  .set-h{padding:8px 10px 6px;font-size:11px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+  .set-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;border-radius:9px;font-size:13px;color:var(--text)}
+  .set-row:hover{background:var(--hover)}
+  .set-seg{display:flex;gap:3px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:2px}
+  .set-seg button{
+    appearance:none;border:0;background:none;color:var(--muted);font-size:11.5px;font-family:inherit;
+    padding:4px 8px;border-radius:6px;cursor:pointer;transition:background .15s,color .15s;
+  }
+  .set-seg button.on{background:var(--panel3);color:var(--wheat)}
+  .export-dir-path{
+    font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:11px;line-height:1.45;
+    color:var(--text);background:var(--bg2);border:1px solid var(--line);border-radius:8px;
+    padding:7px 9px;word-break:break-all;max-height:56px;overflow:auto;user-select:text;
+  }
+  .export-dir-hint{font-size:10.5px;color:var(--dim);text-align:center}
+  .set-seg button:hover:not(.on){color:var(--text)}
+
   /* ---------- tabs ---------- */
   nav{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:26px;flex-wrap:wrap}
   nav button{
@@ -59,7 +131,7 @@
     padding:12px 16px 13px;cursor:pointer;position:relative;font-family:inherit;
     border-radius:8px 8px 0 0;transition:color .18s,background .18s;
   }
-  nav button:hover{color:var(--text);background:rgba(255,255,255,.03)}
+  nav button:hover{color:var(--text);background:var(--hover)}
   nav button.on{color:var(--wheat)}
   nav button.on::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;background:var(--wheat);border-radius:2px}
   nav button .num{font-size:11px;color:var(--dim);margin-left:6px}
@@ -105,7 +177,7 @@
   .card.cat-神秘::before{background:linear-gradient(180deg,#c98bb8,transparent)}
   .card-top{display:flex;align-items:center;gap:8px;margin-bottom:5px}
   .rid{font-family:ui-monospace,Consolas,monospace;font-size:11px;color:var(--dim);letter-spacing:.04em}
-  .tagtool{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:20px;border:1px solid var(--line2);color:var(--muted);background:rgba(255,255,255,.02)}
+  .tagtool{margin-left:auto;font-size:10.5px;padding:2px 8px;border-radius:20px;border:1px solid var(--line2);color:var(--muted);background:var(--hover)}
   .tagtool[data-t="煮锅"]{color:#e8b98a;border-color:#4a3728}
   .tagtool[data-t="烤箱"]{color:#dba98b;border-color:#4a332a}
   .tagtool[data-t="榨汁机"]{color:#9fc8a8;border-color:#2e4034}
@@ -181,6 +253,10 @@
   .tag.warn{color:var(--wheat);border-color:rgba(226,180,95,.4)}
   .tag.bad{color:#e08a7a;border-color:rgba(224,138,122,.4)}
   .warnlist{margin:8px 0 0;padding-left:16px;font-size:11.5px;color:var(--wheat);line-height:1.7}
+  .scan-cat{margin:12px 0 6px;font-size:12px;color:var(--wheat);font-weight:600}
+  .scan-cat .hint{font-weight:400}
+  .scan-names{display:flex;gap:6px;flex-wrap:wrap}
+  .scan-chip{font-size:11.5px;padding:3px 9px;border-radius:6px;background:var(--panel2);border:1px solid var(--line);color:var(--text)}
   .maptbl{width:100%;border-collapse:collapse;font-size:12px}
   .maptbl th,.maptbl td{padding:5px 7px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
   .maptbl th{color:var(--dim);font-weight:400;font-size:11px;letter-spacing:.04em;position:sticky;top:0;background:var(--panel)}
@@ -287,7 +363,7 @@
   table{width:100%;border-collapse:collapse;font-size:12.5px}
   th{text-align:left;font-weight:500;color:var(--dim);font-size:11px;letter-spacing:.08em;padding:8px 10px;border-bottom:1px solid var(--line)}
   td{padding:8px 10px;border-bottom:1px solid rgba(49,58,38,.6)}
-  tr:hover td{background:rgba(255,255,255,.015)}
+  tr:hover td{background:var(--hover)}
   .tbl-wrap{max-height:520px;overflow:auto;border:1px solid var(--line);border-radius:12px}
   .tbl-wrap::-webkit-scrollbar{width:8px}
   .tbl-wrap::-webkit-scrollbar-thumb{background:var(--line2);border-radius:4px}
@@ -299,10 +375,10 @@
   /* ---------- modal ---------- */
   .mask{position:fixed;inset:0;background:rgba(8,10,6,.72);backdrop-filter:blur(3px);display:none;align-items:center;justify-content:center;z-index:50;padding:24px}
   .mask.on{display:flex}
-  .modal{background:linear-gradient(180deg,#1e2417,#161a10);border:1px solid var(--line2);border-radius:16px;width:100%;max-width:620px;max-height:86vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.6)}
+  .modal{background:linear-gradient(180deg,var(--modal-bg),var(--bg2));border:1px solid var(--line2);border-radius:16px;width:100%;max-width:620px;max-height:86vh;overflow:auto;box-shadow:0 30px 80px rgba(0,0,0,.45)}
   .modal::-webkit-scrollbar{width:9px}
   .modal::-webkit-scrollbar-thumb{background:var(--line2);border-radius:5px}
-  .modal-h{padding:18px 22px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:12px;position:sticky;top:0;background:#1e2417;z-index:2}
+  .modal-h{padding:18px 22px 14px;border-bottom:1px solid var(--line);display:flex;align-items:flex-start;gap:12px;position:sticky;top:0;background:var(--modal-bg);z-index:2}
   .modal-h h2{margin:0;font-size:19px;font-weight:600}
   .modal-h .meta{font-size:11.5px;color:var(--dim);margin-top:3px}
   .modal-b{padding:18px 22px 22px}
@@ -321,7 +397,7 @@
   .slot-edit select,.slot-edit input{font-size:12px;padding:6px 8px;width:100%}
   .slot-edit .del{appearance:none;height:30px;border:1px solid var(--line);background:var(--panel2);color:var(--muted);border-radius:7px;cursor:pointer;font-size:13px;line-height:1;padding:0}
   .slot-edit .del:hover{color:var(--red);border-color:#5a3030;background:rgba(217,139,106,.1)}
-  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:#2b3320;border:1px solid var(--line2);color:var(--text);padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:all .25s;z-index:99;box-shadow:var(--shadow)}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(20px);background:var(--panel3);border:1px solid var(--line2);color:var(--text);padding:10px 18px;border-radius:10px;font-size:13px;opacity:0;pointer-events:none;transition:all .25s;z-index:99;box-shadow:var(--shadow)}
   .toast.on{opacity:1;transform:translateX(-50%)}
   footer{margin-top:50px;padding-top:20px;border-top:1px solid var(--line);color:var(--dim);font-size:11.5px;line-height:1.9}
   @media (max-width:880px){
@@ -346,11 +422,41 @@
       <h1>星布谷地 菜谱手册</h1>
       <div class="sub">公测版 · 万象收藏编号体系 · 菜谱 / 食材双向查询 / 批量采购计算</div>
     </div>
-    <div class="stats">
-      <div class="stat"><b id="s-recipes">—</b><span>菜谱</span></div>
-      <div class="stat"><b id="s-codex">—</b><span>已开图鉴</span></div>
-      <div class="stat"><b id="s-mats">—</b><span>食材</span></div>
-      <div class="stat"><b id="s-tools">3</b><span>厨具</span></div>
+    <div class="hd-actions">
+      <div class="stats">
+        <div class="stat"><b id="s-recipes">—</b><span>菜谱</span></div>
+        <div class="stat"><b id="s-codex">—</b><span>已开图鉴</span></div>
+        <div class="stat"><b id="s-mats">—</b><span>食材</span></div>
+        <div class="stat"><b id="s-tools">3</b><span>厨具</span></div>
+      </div>
+      <div class="set-wrap">
+        <button class="gear-btn" id="settings-btn" title="设置" aria-label="设置">⚙</button>
+        <div class="set-panel" id="settings-panel">
+          <div class="set-h">设置</div>
+          <div class="set-row">
+            <span>外观</span>
+            <div class="set-seg" id="theme-seg">
+              <button data-theme-mode="system" class="on">跟随系统</button>
+              <button data-theme-mode="light">浅色</button>
+              <button data-theme-mode="dark">深色</button>
+            </div>
+          </div>
+          <div class="set-h" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px">导出位置</div>
+          <div class="set-row" style="flex-direction:column;align-items:stretch;gap:7px">
+            <div id="export-dir-path" class="export-dir-path" title="">—</div>
+            <div style="display:flex;gap:6px">
+              <button class="btn sm" id="export-pick" style="flex:1">浏览…</button>
+              <button class="btn sm" id="export-open" style="flex:1">打开</button>
+            </div>
+            <div class="export-dir-hint">CSV / JSON 导出到此目录</div>
+          </div>
+          <div class="set-h" style="margin-top:8px;border-top:1px solid var(--line);padding-top:10px">高级</div>
+          <div class="set-row">
+            <span>数据管理</span>
+            <button class="btn sm" id="open-data">打开</button>
+          </div>
+        </div>
+      </div>
     </div>
   </header>
 
@@ -359,7 +465,6 @@
     <button data-view="codex">图鉴收集<span class="num">打卡</span></button>
     <button data-view="lookup">食材反查<span class="num">食材 → 菜</span></button>
     <button data-view="calc">采购计算器<span class="num">批量</span></button>
-    <button data-view="data">数据管理<span class="num">编辑</span></button>
   </nav>
 
   <!-- ============ 菜谱库 ============ -->
@@ -417,14 +522,14 @@
         <span class="st" id="scan-st">未检测</span>
       </div>
       <div class="scan-b">
-        <button class="btn primary" id="scan-start">开始自动扫描图鉴</button>
+        <button class="btn primary" id="scan-start">扫描图鉴掌握状态</button>
         <button class="btn sm" id="scan-stop" disabled>停止</button>
         <button class="btn sm ghost" id="scan-preview">抓帧预览</button>
-        <button class="btn sm ghost" id="scan-map">映射表</button>
       </div>
       <p class="scan-note" id="scan-note">
-        用法：在游戏里打开 <b>万象收藏 → 菜肴</b>，切到<b>分组</b>视图（能看到「炒菜 4/9」这种标题），然后点上面的按钮。
-        程序会自动把游戏切到前台、滚到顶部、逐屏识别、滚到底，全程约 20 秒，结束时自动回到这里。
+        用法：在游戏里打开 <b>烹饪选择界面</b>（能看到简单 / 招牌 / 宴客三个分类的菜肴网格），然后点上面的按钮。
+        程序会逐个点开「简单 44 · 招牌 43 · 宴客 32」三类的每一道菜，通过右下角按钮自动识别每道菜的<b>掌握状态</b>：<b>待掌握</b>（探索菜肴）与<b>已掌握</b>（开始烹饪 / 食材不足），全程约 1 分钟，结束时自动回到这里。
+        点「应用到图鉴」后，扫到的待掌握菜标为已知未解锁、已掌握菜标为已解锁，没扫到的菜保持原状；自由烹饪 / 秘制 / 奇迹盛宴 / 神秘料理不参与扫描，标记不受影响。
       </p>
       <div class="pbar" id="scan-bar" style="display:none"><i id="scan-bar-i"></i></div>
       <div class="scan-log" id="scan-log" style="display:none"></div>
@@ -444,8 +549,7 @@
       <div class="panel cx-acts">
         <div class="panel-h">图鉴操作</div>
         <div class="panel-b">
-          <button class="btn primary" id="cx-buy">一键采购未解锁（0 道）</button>
-          <p>把未解锁的菜谱各按 1 次算，食材需求直接汇入采购计算器，你可以再删掉不打算做的。</p>
+          <p>扫描图鉴掌握状态后点「应用到图鉴」即可标记。想采购待掌握菜的食材，到「采购计算器」页点<b>一键扫描待掌握食材</b>。</p>
           <div style="display:flex;gap:8px;flex-wrap:wrap">
             <button class="btn sm" id="cx-export">导出图鉴</button>
             <button class="btn sm" id="cx-import">导入图鉴</button>
@@ -502,6 +606,12 @@
     <div class="note">
       <b>用法：</b>左侧点菜谱加入清单，右侧调整每道菜的烹饪次数（各自独立）。系统会按食材类别自动汇总——写「任意蔬菜」的会归到类别需求里，可用右侧下拉指定成具体食材；带「紫 / 金」标记的是品质要求，采购时别拿普通品质的凑。
     </div>
+    <div class="panel" style="margin-bottom:14px">
+      <div class="panel-b" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+        <button class="btn primary" id="calc-scan-pending">一键扫描待掌握食材</button>
+        <span class="hint">从游戏「烹饪选择界面」扫描简单 / 招牌 / 宴客三类的待掌握菜，各按 1 次加入下方清单。先在「图鉴收集」页扫描并应用结果后，这里会直接用扫描到的待掌握菜。</span>
+      </div>
+    </div>
     <div class="calc">
       <div class="panel">
         <div class="panel-h">选择菜谱</div>
@@ -535,8 +645,12 @@
 
   <!-- ============ 数据管理 ============ -->
   <section class="view" id="view-data">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
+      <button class="btn sm" id="data-back">← 返回菜谱库</button>
+      <span style="font-size:12px;color:var(--dim)">数据管理 · 仅供维护数据集使用</span>
+    </div>
     <div class="note" id="store-note">
-      <b>数据口径：</b>全量 165 道（简单 44 · 招牌 43 · 宴客 32 · 自由烹饪 9 · 秘制 25 · 奇迹盛宴 8 · 神秘料理 4），配方、每格品质、成品品质、售价与增益词条以 MaaPetit 数据源为准；编号 001-113 沿用万象收藏，其余按分类前缀续编（J/Z/Y/F/Q/S/M）。标 <span class="dot mid"></span> 的条目与旧版记录有差异，建议游戏内二次确认后在这里改掉。
+      <b>数据口径：</b>全量 165 道（简单 44 · 招牌 43 · 宴客 32 · 自由烹饪 9 · 秘制 25 · 奇迹盛宴 8 · 神秘料理 4），配方、每格品质、成品品质、售价与增益词条均以 architect9331/MaaPetit 数据源为准；编号 001-113 沿用万象收藏，其余按分类前缀续编（J/Z/Y/F/Q/S/M）。
     </div>
     <div class="cards3">
       <div class="pcard">
@@ -569,7 +683,7 @@
       </div>
       <div class="tbl-wrap">
         <table>
-          <thead><tr><th style="width:64px">编号</th><th style="width:170px">菜名</th><th style="width:64px">分类</th><th style="width:74px">厨具</th><th>食材</th><th style="width:52px">体力</th><th style="width:56px">状态</th><th style="width:106px"></th></tr></thead>
+          <thead><tr><th style="width:64px">编号</th><th style="width:170px">菜名</th><th style="width:64px">分类</th><th style="width:74px">厨具</th><th>食材</th><th style="width:52px">体力</th><th style="width:106px"></th></tr></thead>
           <tbody id="tbl-recipes"></tbody>
         </table>
       </div>
@@ -766,7 +880,6 @@ function recipeCard(r){
     '<div class="card-foot"><span>' + CAT_NAME[r.cat] + '</span>' +
       '<span style="color:var(--dim)">·</span><span>体力 ' + (r.stamina || '—') + '</span>' +
       '<span class="cxdot' + (isOpen(r.id) ? ' done' : '') + '" style="margin-left:auto">' + (isOpen(r.id) ? '✓ 已开' : '未开') + '</span>' +
-      (r.conf === 'mid' ? '<span style="color:var(--wheat);font-size:11px"><i class="dot mid"></i> 待核对</span>' : '') +
     '</div></article>';
 }
 
@@ -837,8 +950,7 @@ function showRecipe(id){
       (r.effect ? '<div class="kv"><span class="k">词条</span><span>' + esc(r.effect) + (r.chance ? ' <span style="color:var(--dim)">（' + r.chance + '% 触发）</span>' : '') + '</span></div>' : '') +
       (r.tags && r.tags.length ? '<div class="kv"><span class="k">标签</span><span style="color:var(--muted)">' + esc(r.tags.join(' · ')) + '</span></div>' : '') +
       '<div class="kv"><span class="k">图鉴</span><span style="color:' + (isOpen(r.id) ? 'var(--green)' : 'var(--dim)') + '">' + (isOpen(r.id) ? '已开 · 已标记收集' : '未开 · 还没解锁') + '</span></div>' +
-      (r.conf === 'mid' ? '<div class="kv"><span class="k">状态</span><span style="color:var(--wheat)">待核对 · ' + esc(r.note || '') + '</span></div>'
-        : ((r.note && (r.slots || []).length) ? '<div class="kv"><span class="k">备注</span><span style="color:var(--muted)">' + esc(r.note) + '</span></div>' : '')) +
+      ((r.note && (r.slots || []).length) ? '<div class="kv"><span class="k">备注</span><span style="color:var(--muted)">' + esc(r.note) + '</span></div>' : '') +
       '<div class="sec-t">' + ((r.slots || []).length ? '所需食材' : '获取方式') + '</div>' +
       (rows || '<div style="margin-top:10px;padding:12px 14px;border-left:2px solid var(--wheat-d);background:rgba(226,180,95,.06);border-radius:0 8px 8px 0;color:var(--text);font-size:12.5px;line-height:1.7">' +
         '<b style="color:var(--wheat)">这道菜没有固定配方</b><br>' + esc(r.note || (r.cat === '自由' ? '需要两份做好的菜再加工' : '由烹饪等级或特殊搭配触发，无法用原材料直接算出')) + '</div>') +
@@ -958,8 +1070,6 @@ function renderCodexStats(){
     const d = s.filter(r => cxState(r.id) === 2).length;
     return '<span' + (s.length && d === s.length ? ' class="full"' : '') + '>' + cat + '<b>' + d + '/' + s.length + '</b></span>';
   }).join('');
-  const buyableLeft = DB.recipes.filter(r => cxState(r.id) < 2 && !r.noBuy).length;
-  document.getElementById('cx-buy').textContent = '一键采购未解锁（' + buyableLeft + ' 道）';
   const n = codexList().length;
   document.getElementById('cx-mark-open').textContent = '标为已开（' + n + '）';
   document.getElementById('cx-mark-lock').textContent = '标为未开（' + n + '）';
@@ -986,28 +1096,6 @@ function renderCodex(){
   renderCodexStats();
 }
 
-/* 反查采购：把所有未解锁菜谱各 1 次塞进计算器 */
-function purchaseLocked(){
-  const locked = DB.recipes.filter(r => cxState(r.id) < 2 && !r.noBuy);
-  if (!locked.length) return toast('图鉴已全开，没有需要采购的菜谱');
-  const fill = replace => {
-    if (replace){ calc.sel.clear(); calc.assign = {}; }
-    locked.forEach(r => {
-      const cur = calc.sel.get(r.id) || 0;
-      calc.sel.set(r.id, replace ? 1 : Math.max(cur, 1));
-    });
-    renderCalc(); switchView('calc');
-    toast('已加入 ' + locked.length + ' 道未解锁菜谱（各 1 次），可在右侧删减');
-  };
-  if (!calc.sel.size) return fill(true);
-  askModal('放入采购计算器',
-    '清单里已有 <b style="color:var(--wheat)">' + calc.sel.size + '</b> 道菜。这次要采购 <b style="color:var(--wheat)">' +
-    locked.length + '</b> 道未解锁菜谱（各 1 次），怎么处理？',
-    [
-      { t:'替换当前清单', cls:'primary', fn:() => fill(true) },
-      { t:'追加（已有的保留原次数）', fn:() => fill(false) }
-    ]);
-}
 
 /* 图鉴导入导出 */
 function exportCodex(){
@@ -1084,7 +1172,6 @@ document.getElementById('cx-jump').addEventListener('click', () => {
 });
 document.getElementById('cx-mark-open').addEventListener('click', () => markCodex(codexList(), true));
 document.getElementById('cx-mark-lock').addEventListener('click', () => markCodex(codexList(), false));
-document.getElementById('cx-buy').addEventListener('click', purchaseLocked);
 document.getElementById('cx-export').addEventListener('click', exportCodex);
 document.getElementById('cx-import').addEventListener('click', () => document.getElementById('file-codex').click());
 document.getElementById('file-codex').addEventListener('change', e => {
@@ -1423,6 +1510,17 @@ document.getElementById('csv-list').addEventListener('click', () => {
   download('星布谷地采购清单.csv', csv, 'text/csv;charset=utf-8');
 });
 function download(name, content, type){
+  // 桌面版：交给后端直接写文件到「导出位置」，绕开 WebView2 下载弹窗（纯白无响应）。
+  const T = window.__TAURI__;
+  if (T && T.core && T.core.invoke){
+    T.core.invoke('save_export', { name: name, content: content }).then(path => {
+      toast('已导出到 ' + path);
+    }).catch(err => {
+      toast('导出失败：' + (err && err.message || err));
+    });
+    return;
+  }
+  // 浏览器版回退：Blob + a[download]
   const blob = new Blob([content], { type: type || 'application/json' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
@@ -1440,7 +1538,6 @@ function renderTables(){
     '<td>' + esc(r.name) + '</td><td>' + esc(r.cat) + '</td><td>' + esc(r.tool) + '</td>' +
     '<td style="color:var(--muted)">' + (r.slots||[]).map(s => esc(slotLabel(s)) + (s.q ? '(' + s.q + ')' : '') + '×' + s.qty).join('，') + '</td>' +
     '<td>' + (r.stamina || '—') + '</td>' +
-    '<td>' + (r.conf === 'mid' ? '<span style="color:var(--wheat)">待核</span>' : '<span style="color:var(--green)">正常</span>') + '</td>' +
     '<td><button class="btn sm" data-edit="' + r.id + '">改</button> <button class="btn sm danger" data-del="' + r.id + '">删</button></td></tr>'
   ).join('');
   document.getElementById('tbl-count').textContent = DB.recipes.length + ' 条';
@@ -1502,8 +1599,7 @@ function editRecipe(id){
       '<div class="form-row"><label>菜名</label><input type="text" id="e-name" value="' + esc(r.name) + '"></div>' +
       '<div class="form-row"><label>分类</label><select id="e-cat">' + CAT_SEQ.map(c => '<option' + (r.cat === c ? ' selected' : '') + '>' + c + '</option>').join('') + '</select>' +
         '<label style="width:40px;margin-left:8px">厨具</label><select id="e-tool">' + ['煮锅','烤箱','榨汁机','不限'].map(t => '<option' + (r.tool === t ? ' selected' : '') + '>' + t + '</option>').join('') + '</select></div>' +
-      '<div class="form-row"><label>体力</label><input type="number" id="e-sta" value="' + (r.stamina || 0) + '">' +
-        '<label style="width:40px;margin-left:8px">状态</label><select id="e-conf"><option value="high"' + (r.conf !== 'mid' ? ' selected' : '') + '>正常</option><option value="mid"' + (r.conf === 'mid' ? ' selected' : '') + '>待核对</option></select></div>' +
+      '<div class="form-row"><label>体力</label><input type="number" id="e-sta" value="' + (r.stamina || 0) + '"></div>' +
       '<div class="form-row"><label>售价</label><input type="number" id="e-price" value="' + (r.price || 0) + '">' +
         '<label style="width:72px;margin-left:8px">成品品质</label><select id="e-dq"><option value=""' + (!r.dq ? ' selected' : '') + '>普通</option><option value="紫"' + (r.dq === '紫' ? ' selected' : '') + '>特优·紫</option><option value="金"' + (r.dq === '金' ? ' selected' : '') + '>顶级·金</option></select></div>' +
       '<div class="form-row"><label>效果</label><input type="text" id="e-eff" value="' + esc(r.effect || '') + '" placeholder="如 大力播洒 一阶"></div>' +
@@ -1554,7 +1650,7 @@ function editRecipe(id){
       price: parseInt(document.getElementById('e-price').value, 10) || 0,
       dq: document.getElementById('e-dq').value,
       effect: document.getElementById('e-eff').value.trim(),
-      conf: document.getElementById('e-conf').value,
+      conf: 'high',
       note: document.getElementById('e-note').value.trim(),
       alias: document.getElementById('e-alias').value.split('/').map(x => x.trim()).filter(Boolean),
       slots: slots.map(s => (s.req.type === 'cat' && s.req.id === '素菜/荤菜') ? Object.assign(s, { cooked: true }) : s)
@@ -1687,6 +1783,118 @@ loadCodex();
 buildIndex();
 refreshAll();
 if (!store.ok) toast('浏览器限制了本地存储，改动不会自动保存');
+
+/* ---------- 设置：外观主题 ---------- */
+(function () {
+  const KEY = 'sbg_theme_mode';
+  const mq = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+  let mode = store.get(KEY) || 'system'; // system / light / dark
+  if (['system','light','dark'].indexOf(mode) < 0) mode = 'system';
+
+  function isApp() {
+    return !!(window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke);
+  }
+  function effectiveDark() {
+    return mode === 'dark' || (mode === 'system' && mq && mq.matches);
+  }
+  function applyTheme() {
+    // 前端配色：system 时按系统；light/dark 显式
+    const dark = effectiveDark();
+    document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+    // 后端标题栏明暗（桌面版）：best-effort
+    if (isApp()) {
+      try { window.__TAURI__.core.invoke('set_theme', { mode: mode }).catch(() => {}); } catch (e) {}
+    }
+    // 更新分段按钮选中态
+    document.querySelectorAll('#theme-seg button').forEach(b => {
+      b.classList.toggle('on', b.dataset.themeMode === mode);
+    });
+  }
+
+  // 设置面板开关
+  const panel = document.getElementById('settings-panel');
+  const gear = document.getElementById('settings-btn');
+  if (gear && panel) {
+    gear.addEventListener('click', e => {
+      e.stopPropagation();
+      panel.classList.toggle('open');
+    });
+    document.addEventListener('click', e => {
+      if (!panel.contains(e.target) && e.target !== gear) panel.classList.remove('open');
+    });
+  }
+
+  // 主题切换
+  const seg = document.getElementById('theme-seg');
+  if (seg) {
+    seg.addEventListener('click', e => {
+      const b = e.target.closest('button[data-theme-mode]');
+      if (!b) return;
+      mode = b.dataset.themeMode;
+      store.set(KEY, mode);
+      applyTheme();
+    });
+  }
+
+  // 跟随系统：系统主题变化时实时更新
+  if (mq) {
+    const onChange = () => { if (mode === 'system') applyTheme(); };
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else if (mq.addListener) mq.addListener(onChange);
+  }
+
+  applyTheme();
+})();
+
+/* ---------- 设置：导出位置 ---------- */
+(function () {
+  const T = window.__TAURI__;
+  const isApp = !!(T && T.core && T.core.invoke);
+  const el = document.getElementById('export-dir-path');
+  const pickBtn = document.getElementById('export-pick');
+  const openBtn = document.getElementById('export-open');
+  if (!el) return;
+
+  function show(path) {
+    el.textContent = path || '—';
+    el.title = path || '';
+  }
+  function invoke(cmd, args) {
+    return T.core.invoke(cmd, args || {});
+  }
+  function refresh() {
+    if (!isApp) { show('浏览器版导出到「下载」目录'); return; }
+    invoke('get_export_dir').then(show).catch(err => show('读取失败：' + (err && err.message || err)));
+  }
+
+  if (pickBtn) pickBtn.addEventListener('click', () => {
+    if (!isApp) return toast('选择目录仅桌面版可用');
+    invoke('pick_export_dir').then(dir => {
+      if (!dir) return; // 用户取消
+      invoke('set_export_dir', { dir: dir }).then(d => {
+        show(d); toast('导出位置已更新');
+      }).catch(err => toast('保存失败：' + (err && err.message || err)));
+    }).catch(err => toast('选择失败：' + (err && err.message || err)));
+  });
+  if (openBtn) openBtn.addEventListener('click', () => {
+    if (!isApp) return toast('打开文件仅桌面版可用');
+    invoke('open_export_dir').catch(err => toast('打开失败：' + (err && err.message || err)));
+  });
+
+  refresh();
+})();
+
+/* ---------- 设置：数据管理入口（从顶部导航收进这里） ---------- */
+(function () {
+  const panel = document.getElementById('settings-panel');
+  const openBtn = document.getElementById('open-data');
+  const backBtn = document.getElementById('data-back');
+  if (openBtn) openBtn.addEventListener('click', () => {
+    if (panel) panel.classList.remove('open');
+    switchView('data');
+  });
+  if (backBtn) backBtn.addEventListener('click', () => switchView('recipes'));
+})();
 </script>
 <script src="scan.js"></script>
 </body>

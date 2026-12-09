@@ -1,28 +1,31 @@
 /* =========================================================
-   自动扫描：与 Rust 侧通信、映射表维护、结果应用
+   烹饪选择界面扫描：调后端 cook 扫描，按菜名匹配数据库，
+   把「待掌握」标记进图鉴（已知未解锁），其余三类标为已解锁。
    ========================================================= */
 (function () {
   const T = window.__TAURI__;
   const isApp = !!(T && T.core && T.core.invoke);
-  const MAP_KEY = 'sbg_game_map_v1';
 
-  let lastScan = null;
+  // 只扫这三类；分母用于校验扫描完整性
+  const SCAN_CATS = ['简单', '招牌', '宴客'];
+  const DENOM = { '简单': 44, '招牌': 43, '宴客': 32 };
+
+  let lastScan = null;   // 后端 CookOut
+  let matched = null;    // { cat: [{name, id, raw}] }
   let busy = false;
 
   const $ = id => document.getElementById(id);
-  const bar = $('scan-bar'), barI = $('scan-bar-i'), log = $('scan-log'), res = $('scan-res'), st = $('scan-st');
+  const bar = $('scan-bar'), log = $('scan-log'), res = $('scan-res'), st = $('scan-st');
 
   function invoke(cmd, args) {
     if (!isApp) return Promise.reject(new Error('自动扫描需要桌面版'));
     return T.core.invoke(cmd, args || {});
   }
-
   function setStatus(text, tone) {
     if (!st) return;
     st.textContent = text;
     st.style.color = tone === 'ok' ? 'var(--green)' : tone === 'warn' ? 'var(--wheat)' : tone === 'bad' ? '#e08a7a' : 'var(--muted)';
   }
-
   function pushLog(line) {
     if (!log) return;
     log.style.display = 'block';
@@ -33,7 +36,7 @@
     log.scrollTop = log.scrollHeight;
   }
 
-  /* ---------- 名称匹配 ---------- */
+  /* ---------- 名称匹配（OCR 错字容错） ---------- */
   function norm(s) {
     return String(s || '').replace(/[\s·・.,、]/g, '').replace(/[（(].*?[)）]/g, '').toLowerCase();
   }
@@ -44,7 +47,7 @@
     let prev = new Array(n + 1);
     for (let j = 0; j <= n; j++) prev[j] = j;
     for (let i = 1; i <= m; i++) {
-      let cur = [i];
+      const cur = [i];
       for (let j = 1; j <= n; j++) {
         cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
       }
@@ -52,18 +55,18 @@
     }
     return prev[n];
   }
-  function matchRecipe(name, used) {
-    const q = norm(name);
-    if (!q) return null;
-    const pool = DB.recipes.filter(r => !used || !used.has(r.id));
+  /** 在指定分类内把一个 OCR 名字匹配到菜谱；used 防止同一道菜被匹配两次 */
+  function matchInCat(rawName, cat, used) {
+    const pool = DB.recipes.filter(r => r.cat === cat && !used.has(r.id));
+    if (!pool.length) return null;
+    const q = norm(rawName);
     let hit = pool.find(r => norm(r.name) === q);
     if (hit) return hit;
     hit = pool.find(r => (r.alias || []).some(a => norm(a) === q));
     if (hit) return hit;
     let best = null, bestD = 99;
     pool.forEach(r => {
-      const cands = [r.name].concat(r.alias || []);
-      cands.forEach(c => {
+      [r.name].concat(r.alias || []).forEach(c => {
         const d = lev(q, norm(c));
         if (d < bestD) { bestD = d; best = r; }
       });
@@ -71,216 +74,224 @@
     return bestD <= 2 ? best : null;
   }
 
-  /* ---------- 映射表 ---------- */
-  function loadMap() {
-    try { return JSON.parse(store.get(MAP_KEY) || '{}'); } catch (e) { return {}; }
-  }
-  function saveMap(m) {
-    if (!m || !Object.keys(m).length) store.del(MAP_KEY);
-    else store.set(MAP_KEY, JSON.stringify(m));
-  }
-
-  function buildMapFromScan(scan) {
+  /** 按分类消费后端读到的名字，产出可核对的匹配表。
+   *  后端 per_cat[].dish_names（待掌握）与 learned_names（已掌握）都带分类归属，
+   *  按类匹配从根本上避免跨类串味。两套名单分开匹配、各自去重。 */
+  function matchNames(names, cat, unmatched) {
+    const items = [];
     const used = new Set();
-    const map = {};
-    scan.groups.forEach(g => {
-      const arr = new Array(g.total).fill(null);
-      g.cells.forEach(c => {
-        if (!c.name) return;
-        const r = matchRecipe(c.name, used);
-        if (r) { arr[c.idx] = r.id; used.add(r.id); }
-      });
-      map[g.name] = arr;
+    names.forEach(raw => {
+      const r = matchInCat(raw, cat, used);
+      if (r) { used.add(r.id); items.push({ raw, id: r.id, name: r.name }); }
+      else if (unmatched) unmatched.push(cat + ':' + raw);
     });
-    return map;
+    return items;
+  }
+  function buildMatch(scan) {
+    const out = {};
+    const outLearned = {};
+    const unmatched = [];
+    SCAN_CATS.forEach(cat => {
+      const pc = (scan.per_cat || []).find(c => c.cat === cat);
+      out[cat] = matchNames((pc && pc.dish_names) ? pc.dish_names.slice() : [], cat, unmatched);
+      outLearned[cat] = matchNames((pc && pc.learned_names) ? pc.learned_names.slice() : [], cat, unmatched);
+    });
+    out._learned = outLearned;
+    out._unmatched = unmatched;
+    return out;
   }
 
   /* ---------- 结果渲染 ---------- */
   function renderResult(scan) {
     if (!res) return;
-    const groups = scan.groups || [];
-    const cells = groups.reduce((n, g) => n + g.cells.length, 0);
-    const unlocked = groups.reduce((n, g) => n + g.cells.filter(c => c.state === 2).length, 0);
-    const known = groups.reduce((n, g) => n + g.cells.filter(c => c.state === 1).length, 0);
-    const unknown = groups.reduce((n, g) => n + g.cells.filter(c => c.state === 0).length, 0);
-    const totalCells = groups.reduce((n, g) => n + g.total, 0);
+    matched = buildMatch(scan);
+    const perCat = scan.per_cat || [];
+    const totalHit = SCAN_CATS.reduce((n, c) => n + matched[c].length, 0);
+    const totalLearned = SCAN_CATS.reduce((n, c) => n + (matched._learned[c] || []).length, 0);
     const secs = ((scan.elapsed_ms || 0) / 1000).toFixed(1);
 
     let html = '<div class="row">' +
-      '<span class="tag ok">已解锁 ' + unlocked + '</span>' +
-      '<span class="tag warn">已知未解锁 ' + known + '</span>' +
-      '<span class="tag">未知 ' + unknown + '</span>' +
-      '<span class="tag">' + groups.length + ' 组 / ' + totalCells + ' 格</span>' +
-      '<span class="tag">' + scan.frames + ' 屏 · ' + secs + 's</span>' +
-      (scan.top_total ? '<span class="tag">游戏内计数 ' + scan.top_unlocked + '/' + scan.top_total + '</span>' : '') +
-      '</div>';
+      '<span class="tag warn">待掌握 ' + totalHit + ' 道</span>' +
+      '<span class="tag">已掌握 ' + totalLearned + ' 道</span>' +
+      perCat.map(c => '<span class="tag">' + c.cat + ' ' + c.names + '</span>').join('') +
+      '<span class="tag">' + scan.clicks + ' 次点击 · ' + secs + 's</span>' +
+      '</div>' +
+      '<div class="row"><span class="hint">只标记烹饪界面里实际出现的菜；未解锁或无菜谱的菜（未出现）保持原状。</span></div>';
 
-    const low = [];
-    groups.forEach(g => g.cells.forEach(c => { if (c.state === 2 && c.conf !== undefined && c.conf < 0.35) low.push(g.name + ' · ' + (c.name || ('#' + (c.idx + 1)))); }));
-    if (low.length) {
-      html += '<div class="row"><span class="tag warn">判定存疑 ' + low.length + '</span></div>';
-      html += '<ul class="warnlist">' + low.slice(0, 8).map(x => '<li>' + esc(x) + '</li>').join('') +
-        (low.length > 8 ? '<li>…另有 ' + (low.length - 8) + ' 条</li>' : '') + '</ul>';
-    }
     if (scan.warnings && scan.warnings.length) {
       html += '<ul class="warnlist">' + scan.warnings.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
     }
+    SCAN_CATS.forEach(cat => {
+      const items = matched[cat];
+      const fix = items.filter(x => x.raw !== x.name);
+      html += '<div class="scan-cat">' + esc(cat) + ' · 待掌握 ' + items.length + ' 道' +
+        (fix.length ? ' <span class="hint">（' + fix.length + ' 个 OCR 错字已自动校正）</span>' : '') + '</div>';
+      html += '<div class="scan-names">' + items.map(x => {
+        const tip = x.raw !== x.name ? ' title="OCR: ' + esc(x.raw) + '"' : '';
+        return '<span class="scan-chip"' + tip + '>' + esc(x.name) + '</span>';
+      }).join('') + '</div>';
+    });
+    if (matched._unmatched.length) {
+      html += '<div class="row"><span class="tag warn">未匹配 ' + matched._unmatched.length + ' 个名字</span></div>';
+      html += '<ul class="warnlist">' + matched._unmatched.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul>';
+    }
 
     html += '<div class="scan-b">' +
-      '<button class="btn primary" id="scan-apply">应用到图鉴（' + unlocked + ' 道已解锁）</button>' +
-      '<button class="btn sm ghost" id="scan-remap">检查映射表</button>' +
-      '<button class="btn sm ghost" id="scan-diag">导出诊断</button>' +
+      '<button class="btn primary" id="cook-apply">应用到图鉴（' + totalHit + ' 待掌握 / ' + totalLearned + ' 已掌握）</button>' +
+      '<button class="btn sm ghost" id="cook-buy">把这些食材放进采购计算器</button>' +
+      '<button class="btn sm ghost" id="cook-diag">导出诊断</button>' +
       '</div>';
 
     res.style.display = 'block';
     res.innerHTML = html;
-    $('scan-apply').addEventListener('click', () => applyScan(scan));
-    $('scan-remap').addEventListener('click', () => openMapModal(scan));
-    $('scan-diag').addEventListener('click', () => {
-      invoke('save_diag', { payload: JSON.stringify({ scan, map: loadMap(), at: new Date().toISOString() }, null, 2) })
+    $('cook-apply').addEventListener('click', applyScan);
+    $('cook-buy').addEventListener('click', scanToCalc);
+    $('cook-diag').addEventListener('click', () => {
+      invoke('save_diag', { payload: JSON.stringify({ scan, matched, at: new Date().toISOString() }, null, 2) })
         .then(p => { setStatus('诊断已保存', 'ok'); toast('诊断文件：' + p); })
         .catch(e => toast(String(e)));
     });
   }
 
-  function applyScan(scan) {
-    const map = loadMap();
-    let a2 = 0, a1 = 0, a0 = 0, miss = 0;
-    scan.groups.forEach(g => {
-      const arr = map[g.name] || [];
-      g.cells.forEach(c => {
-        let id = arr[c.idx] || null;
-        if (!id && c.name) {
-          const r = matchRecipe(c.name, null);
-          if (r) id = r.id;
-        }
-        if (!id) { miss++; return; }
-        codex.set.delete(id);
-        codex.known.delete(id);
-        if (c.state === 2) { codex.set.add(id); a2++; }
-        else if (c.state === 1) { codex.known.add(id); a1++; }
-        else { a0++; }
+  /** 把扫描结果写进图鉴。
+   *  只标记烹饪界面里「实际点开过」的菜：待掌握名单→已知未解锁，已掌握名单→已开。
+   *  名单外的菜（未解锁菜谱 / 没有菜谱、根本不出现在烹饪界面）保持原状，绝不动。 */
+  function applyScan() {
+    if (!matched || !lastScan) return;
+    const pendingIds = new Set();
+    const learnedIds = new Set();
+    SCAN_CATS.forEach(cat => {
+      matched[cat].forEach(x => pendingIds.add(x.id));
+      (matched._learned[cat] || []).forEach(x => {
+        // 同一道菜若两边都被读到，以「待掌握」为准（更保守，避免漏采购）
+        if (!pendingIds.has(x.id)) learnedIds.add(x.id);
       });
     });
-    saveCodex();
-    renderCodex(); renderGrid(); updateHeaderStats();
-    setStatus('已应用 ' + a2 + ' 道已解锁', 'ok');
-    toast('已应用：已解锁 ' + a2 + ' 道，已知未解锁 ' + a1 + ' 道' + (miss ? '，' + miss + ' 格没匹配到菜谱' : ''));
+    // 提示：某类两个名单都为空 = 该类可能没扫全
+    const empty = SCAN_CATS.filter(c =>
+      matched[c].length === 0 && (matched._learned[c] || []).length === 0);
+    const applyOne = () => {
+      let knownN = 0, openN = 0;
+      pendingIds.forEach(id => {
+        codex.set.delete(id); codex.known.delete(id);
+        codex.known.add(id); knownN++;
+      });
+      learnedIds.forEach(id => {
+        codex.set.delete(id); codex.known.delete(id);
+        codex.set.add(id); openN++;
+      });
+      saveCodex(); renderCodex(); renderGrid(); updateHeaderStats();
+      setStatus('已应用：' + knownN + ' 道待掌握 / ' + openN + ' 道已掌握（其余未出现的菜未改动）', 'ok');
+      toast('已标记 ' + knownN + ' 道待掌握、' + openN + ' 道已掌握；未出现的菜保持原状');
+    };
+    if (empty.length) {
+      askModal('扫描结果存疑',
+        '分类 <b style="color:var(--wheat)">' + empty.join('、') + '</b> 一道菜都没读到，这类本次不作任何改动。如果确实扫完了可继续，否则建议重扫。',
+        [{ t: '仍然应用', cls: 'primary', fn: applyOne }, { t: '取消', fn: () => {} }]);
+    } else applyOne();
   }
 
-  /* ---------- 映射表编辑 ---------- */
-  function openMapModal(scan) {
-    const map = Object.keys(loadMap()).length ? loadMap() : buildMapFromScan(scan);
-    const groups = scan.groups;
-    const opts = DB.recipes
-      .slice()
-      .sort((a, b) => String(a.id).localeCompare(String(b.id), 'zh'))
-      .map(r => '<option value="' + esc(r.id) + '">' + esc(r.id + ' ' + r.name) + '</option>')
-      .join('');
-
-    let html = '<div class="hint" style="margin-bottom:10px">左列是游戏里的位置，右列选对应菜谱。识别到名称的已自动填好，<b style="color:var(--wheat)">黄框</b>表示没匹配上，需要手动选。</div>';
-    groups.forEach(g => {
-      const arr = map[g.name] || [];
-      html += '<div class="mapgrp">' + esc(g.name) + ' · ' + g.total + ' 道</div>';
-      html += '<table class="maptbl" data-group="' + esc(g.name) + '"><tbody>';
-      for (let i = 0; i < g.total; i++) {
-        const cell = g.cells.find(c => c.idx === i);
-        const nm = cell && cell.name ? cell.name : '（未识别）';
-        const cur = arr[i] || '';
-        html += '<tr class="' + (cur ? '' : 'miss') + '"><td class="idx">#' + (i + 1) + '</td>' +
-          '<td style="color:var(--dim);max-width:120px">' + esc(nm) + '</td>' +
-          '<td><select data-idx="' + i + '"><option value="">— 不映射 —</option>' + opts + '</select></td></tr>';
-      }
-      html += '</tbody></table>';
-    });
-
-    openModal('<div class="modal-h">图鉴映射表<span class="spacer"></span><button class="btn sm ghost" onclick="closeModal()">关闭</button></div>' +
-      '<div class="modal-b" style="max-height:62vh;overflow:auto">' + html + '</div>' +
-      '<div class="modal-f"><button class="btn primary" id="map-save">保存映射表</button><span class="hint">保存后「应用」会按这份表把扫描结果写进图鉴</span></div>');
-
-    document.querySelectorAll('.maptbl').forEach(tbl => {
-      const gname = tbl.dataset.group;
-      const arr = map[gname] || [];
-      tbl.querySelectorAll('select').forEach(sel => {
-        const i = +sel.dataset.idx;
-        if (arr[i]) sel.value = arr[i];
-        sel.addEventListener('change', () => {
-          if (!map[gname]) map[gname] = new Array(groups.find(g => g.name === gname).total).fill(null);
-          map[gname][i] = sel.value || null;
-          sel.closest('tr').classList.toggle('miss', !sel.value);
-        });
+  /** 把待掌握菜各按 1 次放进采购计算器 */
+  function scanToCalc() {
+    if (!matched) return;
+    const ids = [];
+    SCAN_CATS.forEach(cat => matched[cat].forEach(x => { if (!ids.includes(x.id)) ids.push(x.id); }));
+    const fill = replace => {
+      if (replace) { calc.sel.clear(); calc.assign = {}; }
+      ids.forEach(id => {
+        const cur = calc.sel.get(id) || 0;
+        calc.sel.set(id, replace ? 1 : Math.max(cur, 1));
       });
-    });
+      renderCalc(); switchView('calc');
+      toast('已加入 ' + ids.length + ' 道待掌握菜（各 1 次）');
+    };
+    if (!calc.sel.size) return fill(true);
+    askModal('放入采购计算器',
+      '清单里已有 <b style="color:var(--wheat)">' + calc.sel.size + '</b> 道菜。这次要加入 <b style="color:var(--wheat)">' + ids.length + '</b> 道待掌握菜（各 1 次），怎么处理？',
+      [{ t: '替换当前清单', cls: 'primary', fn: () => fill(true) }, { t: '追加', fn: () => fill(false) }]);
+  }
 
-    $('map-save').addEventListener('click', () => {
-      saveMap(map);
-      closeModal();
-      toast('映射表已保存');
-      if (lastScan) renderResult(lastScan);
-    });
+  /** 采购计算器页的按钮：用当前图鉴里「已知未解锁」的菜（即上次扫描确认的待掌握菜） */
+  function purchasePending() {
+    const pending = DB.recipes.filter(r => cxState(r.id) === 1 && !r.noBuy);
+    if (!pending.length) {
+      return toast(lastScan ? '没有待掌握菜需要采购' : '还没有扫描结果，请先在「图鉴收集」页扫描图鉴掌握状态');
+    }
+    const fill = replace => {
+      if (replace) { calc.sel.clear(); calc.assign = {}; }
+      pending.forEach(r => {
+        const cur = calc.sel.get(r.id) || 0;
+        calc.sel.set(r.id, replace ? 1 : Math.max(cur, 1));
+      });
+      renderCalc(); switchView('calc');
+      toast('已加入 ' + pending.length + ' 道待掌握菜（各 1 次）');
+    };
+    if (!calc.sel.size) return fill(true);
+    askModal('放入采购计算器',
+      '清单里已有 <b style="color:var(--wheat)">' + calc.sel.size + '</b> 道菜。这次要加入 <b style="color:var(--wheat)">' + pending.length + '</b> 道待掌握菜（各 1 次），怎么处理？',
+      [{ t: '替换当前清单', cls: 'primary', fn: () => fill(true) }, { t: '追加', fn: () => fill(false) }]);
+  }
+  window.purchasePending = purchasePending;
+  if ($('calc-scan-pending')) {
+    $('calc-scan-pending').addEventListener('click', purchasePending);
   }
 
   /* ---------- 按钮 ---------- */
   function setBusy(v) {
     busy = v;
-    $('scan-start').disabled = v;
-    $('scan-stop').disabled = !v;
-    $('scan-preview').disabled = v;
-    $('scan-bar').style.display = v ? 'block' : 'none';
+    if ($('scan-start')) $('scan-start').disabled = v;
+    if ($('scan-stop')) $('scan-stop').disabled = !v;
+    if ($('scan-preview')) $('scan-preview').disabled = v;
+    if (bar) bar.style.display = v ? 'block' : 'none';
     if (bar) bar.classList.toggle('indet', v);
   }
 
-  $('scan-start').addEventListener('click', () => {
-    if (!isApp) return toast('自动扫描只在桌面版可用');
-    if (busy) return;
-    setBusy(true);
-    log.innerHTML = '';
-    log.style.display = 'block';
-    res.style.display = 'none';
-    setStatus('扫描中…', 'warn');
-    invoke('start_scan').catch(e => { setBusy(false); setStatus('启动失败', 'bad'); toast(String(e)); });
-  });
-
-  $('scan-stop').addEventListener('click', () => {
-    invoke('cancel_scan').catch(() => {});
-    setStatus('正在停止…', 'warn');
-  });
-
-  $('scan-preview').addEventListener('click', () => {
-    setStatus('抓帧中…');
-    invoke('preview_frame').then(out => {
-      if (!out.ok) { setStatus(out.message, 'bad'); return toast(out.message); }
-      setStatus('抓到 ' + out.width + '×' + out.height, 'ok');
-      openModal('<div class="modal-h">抓帧预览<span class="spacer"></span><button class="btn sm ghost" onclick="closeModal()">关闭</button></div>' +
-        '<div class="modal-b"><img src="' + out.data + '" style="width:100%;border-radius:10px;border:1px solid var(--line)" alt="preview"></div>');
-    }).catch(e => { setStatus('抓帧失败', 'bad'); toast(String(e)); });
-  });
-
-  $('scan-map').addEventListener('click', () => {
-    const scan = lastScan;
-    if (!scan) return toast('先扫描一次，或从「应用」旁边的按钮进入');
-    openMapModal(scan);
-  });
+  if ($('scan-start')) {
+    $('scan-start').addEventListener('click', () => {
+      if (!isApp) return toast('自动扫描只在桌面版可用');
+      if (busy) return;
+      setBusy(true);
+      if (log) { log.innerHTML = ''; log.style.display = 'block'; }
+      if (res) res.style.display = 'none';
+      setStatus('扫描中…请勿切换窗口', 'warn');
+      invoke('start_cook_scan').catch(e => { setBusy(false); setStatus('启动失败', 'bad'); toast(String(e)); });
+    });
+  }
+  if ($('scan-stop')) {
+    $('scan-stop').addEventListener('click', () => {
+      invoke('cancel_scan').catch(() => {});
+      setStatus('正在停止…', 'warn');
+    });
+  }
+  if ($('scan-preview')) {
+    $('scan-preview').addEventListener('click', () => {
+      setStatus('抓帧中…');
+      invoke('preview_frame').then(out => {
+        if (!out.ok) { setStatus(out.message, 'bad'); return toast(out.message); }
+        setStatus('抓到 ' + out.width + '×' + out.height, 'ok');
+        openModal('<div class="modal-h">抓帧预览<span class="spacer"></span><button class="btn sm ghost" onclick="closeModal()">关闭</button></div>' +
+          '<div class="modal-b"><img src="' + out.data + '" style="width:100%;border-radius:10px;border:1px solid var(--line)" alt="preview"></div>');
+      }).catch(e => { setStatus('抓帧失败', 'bad'); toast(String(e)); });
+    });
+  }
 
   /* ---------- 事件 ---------- */
   if (isApp && T.event) {
-    T.event.listen('scan://progress', e => {
+    T.event.listen('cook://progress', e => {
       const p = e.payload || {};
       setStatus(p.stage || '扫描中', 'warn');
       const bits = [p.stage || ''];
-      if (p.groups) bits.push('<b>' + p.groups + '</b> 组');
-      if (p.cells) bits.push('<b>' + p.cells + '</b> 道');
-      if (p.frame) bits.push('第 <b>' + p.frame + '</b> 屏');
+      if (p.cells) bits.push('已读 <b>' + p.cells + '</b> 道');
+      if (p.frame) bits.push('第 <b>' + p.frame + '</b> 帧');
       pushLog(bits.join(' · '));
     });
-    T.event.listen('scan://done', e => {
+    T.event.listen('cook://done', e => {
       lastScan = e.payload;
       setBusy(false);
-      const g = (e.payload.groups || []).length;
-      setStatus('扫描完成 · ' + g + ' 组', 'ok');
-      renderResult(e.payload);
+      setStatus('扫描完成 · ' + (lastScan.names || []).length + ' 道待掌握', 'ok');
+      renderResult(lastScan);
     });
-    T.event.listen('scan://error', e => {
+    T.event.listen('cook://error', e => {
       setBusy(false);
       setStatus('扫描失败', 'bad');
       const msg = String(e.payload || '');
@@ -292,27 +303,21 @@
   }
 
   /* 进入图鉴页时探一次游戏 */
-  document.querySelector('nav').addEventListener('click', ev => {
-    if (ev.target.closest('[data-view="codex"]') && isApp) {
-      invoke('probe_game').then(p => {
-        if (!p.found) return setStatus('未检测到游戏', 'warn');
-        setStatus('已找到游戏 · ' + p.width + '×' + p.height, 'ok');
-      }).catch(() => {});
-    }
-  });
+  if (document.querySelector('nav')) {
+    document.querySelector('nav').addEventListener('click', ev => {
+      if (ev.target.closest('[data-view="codex"]') && isApp) {
+        invoke('probe_game').then(p => {
+          if (!p.found) return setStatus('未检测到游戏', 'warn');
+          setStatus('已找到游戏 · ' + p.width + '×' + p.height, 'ok');
+        }).catch(() => {});
+      }
+    });
+  }
 
   if (isApp) {
     invoke('probe_game').then(p => {
       if (p.found) setStatus('已找到游戏 · ' + p.width + '×' + p.height, 'ok');
       else setStatus('未检测到游戏，先开游戏再来', 'warn');
     }).catch(() => {});
-  }
-
-  // 首次使用若还没有映射表，扫描完成后自动弹一次
-  const rawDone = T && T.event;
-  if (rawDone) {
-    T.event.listen('scan://done', () => {
-      if (!Object.keys(loadMap()).length && lastScan) openMapModal(lastScan);
-    });
   }
 })();

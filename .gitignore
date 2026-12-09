@@ -5,3 +5,7 @@
 *.log
 /test/*.png
 /test/*.json
+/test/crash
+/test/watchdog.ps1
+/src-tauri/assets/icon_tpls.bin
+/test_icon_preview.png

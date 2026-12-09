@@ -1395,9 +1395,11 @@ name = "petit-recipe-book"
 version = "2.0.1"
 dependencies = [
  "image",
+ "raw-window-handle",
  "serde",
  "serde_json",
  "tao",
+ "windows",
  "windows-sys 0.59.0",
  "wry",
 ]

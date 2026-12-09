@@ -256,23 +256,42 @@ fn read_pixels(buf: &FrameBuffer, w: i32, h: i32) -> Option<Vec<u8>> {
     }
 }
 
+/// 抓帧诊断日志（与 cook.rs 写同一文件），排查 GDI 操作崩溃。
+fn wlog(msg: &str) {
+    use std::io::Write;
+    use std::sync::Mutex;
+    static WLOG_LOCK: Mutex<()> = Mutex::new(());
+    let _g = WLOG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let p = std::env::temp_dir().join("prb_scan_trace.log");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&p) {
+        let _ = writeln!(f, "{}", msg);
+        let _ = f.flush();
+    }
+}
+
 /// 优先 PrintWindow（可抓被遮挡/加速渲染窗口），失败或全黑时退回窗口 DC 位图。
 pub fn capture(hwnd: HWND) -> Result<(Vec<u8>, i32, i32), String> {
     let area = client_box(hwnd).ok_or("取窗口客户区失败")?;
     if area.w <= 0 || area.h <= 0 {
         return Err("窗口尺寸异常".into());
     }
+    wlog(&format!("    capture: make_buffer {}x{}", area.w, area.h));
     let buf = make_buffer(area.w, area.h).ok_or("创建离屏位图失败")?;
 
+    wlog("    capture: PrintWindow begin");
     let printed = unsafe { PrintWindow(hwnd, buf.dc, PW_RENDERFULLCONTENT) } != 0;
+    wlog(&format!("    capture: PrintWindow -> {}", printed));
     if printed {
+        wlog("    capture: read_pixels(A) begin");
         if let Some(px) = read_pixels(&buf, area.w, area.h) {
             if !is_black(&px) {
+                wlog("    capture: return path A");
                 return Ok((px, area.w, area.h));
             }
         }
     }
 
+    wlog("    capture: fallback GetDC/BitBlt begin");
     unsafe {
         let src = GetDC(hwnd);
         if !src.is_null() {
